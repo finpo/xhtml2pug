@@ -294,7 +294,7 @@ describe("屬性名稱", () => {
   });
 
   test("屬性很多時去重不會慢到卡住", () => {
-    const attrs = Array.from({ length: 40000 }, (_, i) => `a${i}="1"`);
+    const attrs = Array.from({ length: 80000 }, (_, i) => `a${i}="1"`);
     const started = Date.now();
     toPug(`<div ${attrs.join(" ")}></div>`);
     expect(Date.now() - started).toBeLessThan(5000);
