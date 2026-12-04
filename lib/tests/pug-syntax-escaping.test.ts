@@ -240,8 +240,9 @@ describe("屬性名稱", () => {
   });
 
   test.each([
-    ["空白", `x onmouseover=flag() y`],
+    ["空白", `x onmouseover`],
     ["等號", `a=b`],
+    ["斜線", `flag()/onmouseover`],
     ["大於", `a>b`],
     ["空字串", ``],
   ])("沒有名稱、只有值，值帶%s：不當成名稱輸出", (_, value) => {
@@ -257,6 +258,23 @@ describe("屬性名稱", () => {
     expect(toPug(`<div id="a" id="b.c">t</div>`)).toBe(`#a t`);
     expect(render(`<script src="a" src="b"></script>`).out).toBe(
       `<script src="a"></script>`
+    );
+  });
+
+  test("斜線會結束屬性名稱：帶值的屬性被 parser 切成名稱帶斜線時也不輸出", () => {
+    // 瀏覽器把這段讀成一個屬性（名稱 `='x'`），不會有事件屬性；
+    // 名稱照寫的話，Pug 輸出的 HTML 會被瀏覽器從斜線切開，多出 onmouseover
+    const { source, called } = render(
+      `<div ='x'="flag()/onmouseover" lang="en">t</div>`
+    );
+    expect(source).not.toContain("onmouseover");
+    expect(called).toBe(0);
+  });
+
+  test("只有英文字母不分大小寫：其他文字的大小寫不算同名", () => {
+    const kelvin = String.fromCharCode(0x212a); // 小寫是 k，但不是英文字母
+    expect(toPug(`<div ${kelvin}="1" k="2">t</div>`)).toBe(
+      `div(${kelvin}="1", k="2") t`
     );
   });
 
@@ -276,7 +294,7 @@ describe("屬性名稱", () => {
   });
 
   test("屬性很多時去重不會慢到卡住", () => {
-    const attrs = Array.from({ length: 20000 }, (_, i) => `a${i}="1"`);
+    const attrs = Array.from({ length: 40000 }, (_, i) => `a${i}="1"`);
     const started = Date.now();
     toPug(`<div ${attrs.join(" ")}></div>`);
     expect(Date.now() - started).toBeLessThan(5000);

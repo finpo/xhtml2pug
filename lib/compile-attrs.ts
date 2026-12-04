@@ -93,7 +93,7 @@ const isAttrNameChar = (char: string) => {
 const isSafeNameStart = (char: string) =>
   char.charCodeAt(0) < 0x80 ? /^[A-Za-z0-9_:@#$]$/.test(char) : true;
 
-const UNQUOTABLE_NAME_CHARS = [BACKSLASH, `"`, " ", "=", ">"];
+const UNQUOTABLE_NAME_CHARS = [BACKSLASH, `"`, " ", "=", ">", "/"];
 
 const BRACKET_PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
@@ -110,13 +110,13 @@ const hasBalancedBrackets = (str: string) => {
 /**
  * 屬性名稱的寫法：
  * - 由上面那些字元組成、括號成對的名稱照寫（`@click`、`:href`、`#default`、`*ngIf`、`[(ngModel)]`、`?disabled`）。
- * - 其他的（帶 `/`、`!`、`,`、`+`、不成對的括號，或不用逗號分隔時以運算符號開頭）加引號，
+ * - 其他的（帶 `!`、`,`、`+`、不成對的括號，或不用逗號分隔時以運算符號開頭）加引號，
  *   Pug 會把引號裡的字照字面當名稱。
  * - 引號也包不住的不輸出（回 null）：
  *   - 空字串、帶控制字元或行分隔字元。
  *   - 帶雙引號或反斜線：屬性沒有值、或值不是常數時，Pug 產生的程式是 `pug.attr("名稱", …)`，
  *     名稱原樣放在雙引號的 JS 字串裡，名稱裡的雙引號會把字串結束、後面的字變成程式。
- *   - 帶空白、`=`、`>`：Pug 把名稱原樣寫進 HTML，這些字元會讓一個屬性變成好幾個。
+ *   - 帶空白、`=`、`>`、`/`：Pug 把名稱原樣寫進 HTML，這些字元會讓一個屬性變成好幾個。
  *     正常的 HTML 屬性名稱不會有這些字元，只有「沒有名稱、只有值」的寫法會把值當成名稱帶進來。
  */
 const compileAttrName = (name: string, attrSep: string) => {
@@ -136,11 +136,15 @@ const compileAttrName = (name: string, attrSep: string) => {
 /**
  * 同名的屬性只留第一個（HTML 的規則）；Pug 遇到重複的名稱會編譯失敗。
  * HTML 的屬性名稱不分大小寫（`ID` 與 `id` 是同一個），vue 的樣板分大小寫。
+ * HTML 只把英文字母當成不分大小寫，所以不用 `toLowerCase()`（它連其他文字的大寫也會轉）。
  */
 const dedupeAttrs = (attrs: Attr[], parser: CompileOptions["parser"]) => {
   const seen = new Set<string>();
   return attrs.filter(({ key }) => {
-    const name = parser === "html" ? key.toLowerCase() : key;
+    const name =
+      parser === "html"
+        ? key.replace(/[A-Z]/g, (char) => char.toLowerCase())
+        : key;
     if (seen.has(name)) return false;
     seen.add(name);
     return true;
@@ -172,10 +176,9 @@ export const formatAttrsForTag = (attrs: Attr[], options: CompileOptions) =>
           className: value,
         };
       }
-      return {
-        ...acc,
-        attrs: acc.attrs.concat({ key, value }),
-      };
+      // 直接加進同一個陣列：每次 concat 一份新的，屬性很多時是平方時間
+      acc.attrs.push({ key, value });
+      return acc;
     },
     { className: "", id: "", attrs: [] }
   );
