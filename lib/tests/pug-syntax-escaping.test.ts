@@ -85,6 +85,11 @@ const HOSTILE_HTML: Array<[string, string]> = [
   ["script 裡單獨的 CR", `<script>var a = 1;${CR}- flag()</script>`],
   ["style 裡單獨的 CR", `<style>a{}${CR}- flag()</style>`],
   ["id 重複、第二個不是識別字", `<div id="a" id="b.c">t</div>`],
+  ["名稱帶雙引號、沒有值", `<div x"+flag()+">t</div>`],
+  ["名稱帶雙引號、沒有值、接在別的屬性後面", `<div a="1" x"+flag()+">t</div>`],
+  ["script 的屬性名稱帶雙引號、沒有值", `<script x"+flag()+">var a</script>`],
+  ["指令名稱帶雙引號、沒有值", `<div :x"+flag()+">t</div>`],
+  ["沒有名稱、只有值，值帶雙引號", `<div ='a"+flag()+"'>t</div>`],
 ];
 
 describe.each(OPTION_SETS)("不可信的 HTML 不會變成程式（%s）", (_, options) => {
@@ -117,6 +122,8 @@ describe("屬性值來回之後一字不差", () => {
     ["模板字串的符號", "a${1+1}b`c"],
     ["多行、帶模板字串的符號與反斜線", "line1\n${1+1} `x` " + B + "n"],
     ["單獨的 CR", `a${CR}b`],
+    ["多行值裡的 CR 與行分隔字元", `l1
+A${CR}B${LINE_SEPARATOR}C`],
     ["行分隔字元", `a${LINE_SEPARATOR}b`],
     ["Pug 的插值寫法", "#{1+1} !{1+1} #[b x]"],
     ["空字串", ""],
@@ -193,7 +200,6 @@ describe("屬性名稱", () => {
     ["沒有成對的右括號", `a)b`],
     ["順序不對的括號", `a)(b`],
     ["種類不對的括號", `a(]b`],
-    ["雙引號", `a"b`],
     ["反引號", "a`b"],
   ])("名稱含%s：加引號，照字面當名稱", (_, name) => {
     const html = `<div ${name}="1" lang="en">t</div>`;
@@ -213,6 +219,7 @@ describe("屬性名稱", () => {
 
   test.each([
     ["反斜線", `a${B}b`],
+    ["雙引號", `a"b`],
     ["兩種引號", `a"b'c`],
     ["不換行空白", `a${NBSP}b`],
     ["行分隔字元", `a${LINE_SEPARATOR}b`],
@@ -224,9 +231,55 @@ describe("屬性名稱", () => {
     }
   });
 
+  test("名稱帶雙引號、沒有值：不輸出（Pug 會把沒有值的屬性名稱原樣放進它產生的程式）", () => {
+    for (const options of [{}, { attrComma: false }]) {
+      expect(toPug(`<div x"+flag()+" lang="en">t</div>`, options)).toBe(
+        `div(lang="en") t`
+      );
+    }
+  });
+
+  test.each([
+    ["空白", `x onmouseover=flag() y`],
+    ["等號", `a=b`],
+    ["大於", `a>b`],
+    ["空字串", ``],
+  ])("沒有名稱、只有值，值帶%s：不當成名稱輸出", (_, value) => {
+    const { source, called } = render(
+      `<div ='${value}' lang="en">t</div>`
+    );
+    expect(source).toBe(`div(lang="en") t`);
+    expect(called).toBe(0);
+  });
+
   test("同名的屬性只留第一個", () => {
     expect(render(`<div a="1" a="2">t</div>`).out).toBe(`<div a="1">t</div>`);
     expect(toPug(`<div id="a" id="b.c">t</div>`)).toBe(`#a t`);
+    expect(render(`<script src="a" src="b"></script>`).out).toBe(
+      `<script src="a"></script>`
+    );
+  });
+
+  test("HTML 的屬性名稱不分大小寫：大小寫不同也算同名，留第一個", () => {
+    expect(toPug(`<div ID="first" id="second">t</div>`)).toBe(
+      `div(ID="first") t`
+    );
+    expect(toPug(`<p CLASS="first" class="second">t</p>`)).toBe(
+      `p(CLASS="first") t`
+    );
+  });
+
+  test("vue 的屬性名稱分大小寫：大小寫不同的都留著", () => {
+    expect(
+      toPug(`<my-el :fooBar="a" :foobar="b"></my-el>`, { parser: "vue" })
+    ).toBe(`my-el(:fooBar="a", :foobar="b")`);
+  });
+
+  test("屬性很多時去重不會慢到卡住", () => {
+    const attrs = Array.from({ length: 20000 }, (_, i) => `a${i}="1"`);
+    const started = Date.now();
+    toPug(`<div ${attrs.join(" ")}></div>`);
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 });
 
@@ -269,7 +322,10 @@ describe("標籤名稱", () => {
     ["點", `my.tag`],
     ["結尾是連字號", `my-`],
     ["結尾是冒號", `svg:`],
-    ["Pug 的關鍵字", `if`],
+    ...[
+      "if", "unless", "else", "each", "for", "while", "case", "when", "default",
+      "extend", "extends", "include", "mixin", "block", "append", "prepend", "yield",
+    ].map((name): [string, string] => [`Pug 的關鍵字 ${name}`, name]),
     ["關鍵字接連字號", `each-item`],
     ["doctype 開頭", `doctypex`],
   ])("%s：名稱放進字串", (_, name) => {

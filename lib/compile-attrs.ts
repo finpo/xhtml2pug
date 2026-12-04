@@ -32,14 +32,16 @@ const toQuotedString = (str: string, quote: '"' | "'") =>
     .join("") +
   quote;
 
-/** 有換行的值用模板字串保留換行；反斜線、反引號、`${`（模板字串的插值）前面補反斜線 */
+/**
+ * 有換行的值用模板字串保留換行；反斜線、反引號、`${`（模板字串的插值）前面補反斜線。
+ * CR 與行分隔字元跟引號字串一樣寫成跳脫：Pug 會把原樣的 CR 換成換行，值就變了。
+ */
 const toTemplateString = (str: string) =>
   "`" +
   str
-    .split(BACKSLASH)
-    .join(BACKSLASH + BACKSLASH)
-    .split("`")
-    .join(BACKSLASH + "`")
+    .split("")
+    .map((char) => (char === "`" ? BACKSLASH + char : (QUOTED_ESCAPES[char] ?? char)))
+    .join("")
     .split("${")
     .join(BACKSLASH + "${") +
   "`";
@@ -91,6 +93,8 @@ const isAttrNameChar = (char: string) => {
 const isSafeNameStart = (char: string) =>
   char.charCodeAt(0) < 0x80 ? /^[A-Za-z0-9_:@#$]$/.test(char) : true;
 
+const UNQUOTABLE_NAME_CHARS = [BACKSLASH, `"`, " ", "=", ">"];
+
 const BRACKET_PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 const hasBalancedBrackets = (str: string) => {
@@ -106,9 +110,14 @@ const hasBalancedBrackets = (str: string) => {
 /**
  * 屬性名稱的寫法：
  * - 由上面那些字元組成、括號成對的名稱照寫（`@click`、`:href`、`#default`、`*ngIf`、`[(ngModel)]`、`?disabled`）。
- * - 其他的（帶 `/`、`!`、`,`、`=`、`+`、空白、不成對的括號，或不用逗號分隔時以運算符號開頭）加引號，
+ * - 其他的（帶 `/`、`!`、`,`、`+`、不成對的括號，或不用逗號分隔時以運算符號開頭）加引號，
  *   Pug 會把引號裡的字照字面當名稱。
- * - 引號也包不住的不輸出（回 null）：空字串、帶反斜線、同時有兩種引號、帶控制字元或行分隔字元。
+ * - 引號也包不住的不輸出（回 null）：
+ *   - 空字串、帶控制字元或行分隔字元。
+ *   - 帶雙引號或反斜線：屬性沒有值、或值不是常數時，Pug 產生的程式是 `pug.attr("名稱", …)`，
+ *     名稱原樣放在雙引號的 JS 字串裡，名稱裡的雙引號會把字串結束、後面的字變成程式。
+ *   - 帶空白、`=`、`>`：Pug 把名稱原樣寫進 HTML，這些字元會讓一個屬性變成好幾個。
+ *     正常的 HTML 屬性名稱不會有這些字元，只有「沒有名稱、只有值」的寫法會把值當成名稱帶進來。
  */
 const compileAttrName = (name: string, attrSep: string) => {
   if (name === "") return null;
@@ -119,23 +128,27 @@ const compileAttrName = (name: string, attrSep: string) => {
     (attrSep.includes(",") || isSafeNameStart(chars[0]))
   )
     return name;
-  if (
-    name.includes(BACKSLASH) ||
-    chars.some((char) => isUnprintable(char.charCodeAt(0))) ||
-    (name.includes(`'`) && name.includes(`"`))
-  )
+  if (chars.some((char) => UNQUOTABLE_NAME_CHARS.includes(char) || isUnprintable(char.charCodeAt(0))))
     return null;
   return name.includes(`'`) ? `"${name}"` : `'${name}'`;
 };
 
-/** 同名的屬性只留第一個（HTML 的規則）；Pug 遇到重複的名稱會編譯失敗 */
-const dedupeAttrs = (attrs: Attr[]) =>
-  attrs.filter(
-    ({ key }, index) => attrs.findIndex((attr) => attr.key === key) === index
-  );
+/**
+ * 同名的屬性只留第一個（HTML 的規則）；Pug 遇到重複的名稱會編譯失敗。
+ * HTML 的屬性名稱不分大小寫（`ID` 與 `id` 是同一個），vue 的樣板分大小寫。
+ */
+const dedupeAttrs = (attrs: Attr[], parser: CompileOptions["parser"]) => {
+  const seen = new Set<string>();
+  return attrs.filter(({ key }) => {
+    const name = parser === "html" ? key.toLowerCase() : key;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+};
 
 export const formatAttrsForTag = (attrs: Attr[], options: CompileOptions) =>
-  dedupeAttrs(attrs).reduce<{
+  dedupeAttrs(attrs, options.parser).reduce<{
     className: string;
     id: string;
     attrs: Attr[];
@@ -183,7 +196,7 @@ const wrapInQuotes = (
 };
 
 export const compileAttrs = (attrs: Attr[], options: CompileOptions) =>
-  dedupeAttrs(attrs)
+  dedupeAttrs(attrs, options.parser)
     .map(({ key, value }) => {
       const name = compileAttrName(key, options.attrSep);
       if (name === null) return null;
