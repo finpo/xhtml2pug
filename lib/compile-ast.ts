@@ -2,8 +2,8 @@ import { encode } from "html-entities";
 
 import {
   compileAttrs,
+  compileTagName,
   formatAttrsForTag,
-  isPlainTagName,
   wrapAttrs,
 } from "./compile-attrs";
 import {
@@ -109,10 +109,7 @@ const compileStyle = (node: Style, options: CompileOptions) =>
 
 const compileTag = (node: Tag, options: CompileOptions) => {
   const { attrs, className, id } = formatAttrsForTag(node.attrs, options);
-  // 標籤名稱帶 Pug 語法（括號、點…）時不能照寫，改用 Pug 的「標籤名稱是運算式」寫法，名稱放在字串裡
-  const name = isPlainTagName(node.name)
-    ? node.name
-    : `#{${JSON.stringify(node.name)}}`;
+  const name = compileTagName(node.name);
 
   let tag = "";
   if (options.classesAtEnd) {
@@ -173,7 +170,23 @@ const compileTag = (node: Tag, options: CompileOptions) => {
  * */
 const isOnlyStartWithNewline = (str: string) => /^\r?\n[ \t]*$/.test(str);
 
+const CR = String.fromCharCode(13);
+
+/**
+ * Pug 讀檔時會先把 CR 換成換行，所以單獨一個 CR 在 Pug 裡就是新的一行：
+ * 文字、註解、script / style 的內容裡若留著 CR，後面的字會變成一行新的 Pug 語法。
+ * 這裡先換成一般的換行，後面切行、縮排的程式才看得到它。
+ */
+const normalizeNewlines = (ast: Nodes[]) => {
+  for (const node of ast) {
+    if ("value" in node)
+      node.value = node.value.split(CR + "\n").join("\n").split(CR).join("\n");
+    if (node.node === Node.Tag) normalizeNewlines(node.children);
+  }
+};
+
 export function compileAst(ast: Nodes[], options: ConvertOptions): string {
+  normalizeNewlines(ast);
   // 移除 !DOCTYPE後面的 \n
   const findDocTypeElementIndex = ast.findIndex((el) => el.node === Node.Doctype);
   ast = ast.filter((el, index, arr) => {

@@ -135,9 +135,12 @@ export interface PublicOptions {
 
 Everything taken from the HTML is written to Pug as data, never as Pug syntax:
 
-- Attribute values are JS string literals. Backslashes, the surrounding quote, and (in multi-line values) backticks and `${` are escaped, so a value comes back unchanged when the Pug is rendered.
+- Attribute values are JS string literals. Backslashes, the surrounding quote, carriage returns, and (in multi-line values) backticks and `${` are escaped, so a value comes back unchanged when the Pug is rendered. With `unescapedAttributes`, a double quote inside a value is written as `&quot;` so it cannot end the attribute early.
 - The `#id` / `.class` shorthand is used only for plain identifiers. Any other value is written as a normal attribute (`div(id="a.b")`, `p(class="md:flex w-1/2")`).
-- An attribute is dropped when its name contains characters that are syntax inside a Pug attribute list: quotes, backticks, backslashes, `=`, `,`, `!`, `/`, whitespace, or unbalanced brackets. Names used by Vue, Angular, Alpine, Lit and Svelte (`@click`, `:href`, `#default`, `*ngIf`, `[(ngModel)]`, `?disabled`, `on:click|once`) and non-ASCII names are kept.
-- A tag name that is not a plain identifier is written as a string: `#{"my.tag"}`.
+- Attribute names used by HTML and by Vue, Angular, Alpine, Lit and Svelte (`@click`, `:href`, `#default`, `*ngIf`, `[(ngModel)]`, `?disabled`, `on:click|once`) and non-ASCII names are written as they are. A name containing anything else (`/`, `!`, `,`, `=`, `+`, whitespace, unbalanced brackets) is quoted: `div('a!b'="1")`. Without commas between attributes (`attrComma: false`), a name that starts with an operator character is quoted too (`'[prop]'="x"`), because Pug would otherwise read it as part of the previous value.
+- An attribute is dropped when its name cannot be quoted either: it is empty, or contains a backslash, both kinds of quotes, or control / line-separator characters.
+- When a name appears more than once on a tag, only the first attribute is kept (the HTML rule). Pug refuses duplicate attributes.
+- A tag name that is not a plain identifier, or that Pug would read as a keyword (`if`, `each`, `include`, `block`, …), is written as a string: `#{"my.tag"}`, `#{"if"}`.
+- A lone carriage return in text, comments, `script` and `style` is treated as a line break, as Pug does.
 
-Text content is not escaped: `#{…}`, `!{…}` and `#[…]` in text are still Pug interpolation when the output is rendered. Escape them before converting if the HTML is not trusted.
+Interpolation is **not** escaped: `#{…}`, `!{…}` and `#[…]` are still Pug interpolation when the output is rendered. This applies to text, to the content of `script` and `style`, and to multi-line comments. Escape them before converting if the HTML is not trusted.

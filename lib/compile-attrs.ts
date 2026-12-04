@@ -4,8 +4,48 @@ export const wrapAttrs = (str?: string) => (str ? `(${str})` : "");
 
 const allowValue = (str: string) => !/[{}_]/.test(str);
 
+const BACKSLASH = String.fromCharCode(92);
+const CARRIAGE_RETURN = String.fromCharCode(13);
+const LINE_SEPARATOR = 0x2028;
+const PARAGRAPH_SEPARATOR = 0x2029;
+const BYTE_ORDER_MARK = 0xfeff;
+
+/** 引號字串裡不能照寫的字元 → 跳脫後的寫法（引號本身另外處理：只跳脫用來包字串的那一種） */
+const QUOTED_ESCAPES: Record<string, string> = {
+  [BACKSLASH]: BACKSLASH + BACKSLASH,
+  [CARRIAGE_RETURN]: BACKSLASH + "r",
+  [String.fromCharCode(LINE_SEPARATOR)]: BACKSLASH + "u2028",
+  [String.fromCharCode(PARAGRAPH_SEPARATOR)]: BACKSLASH + "u2029",
+};
+
 /**
- * HTML 裡的字寫進 Pug 之後只能是資料。`#id`、`.class` 簡寫與標籤名稱的位置沒有引號可以包，
+ * 把字寫成 JS 字串：反斜線、用來包字串的那種引號都要跳脫，不然 JS 會把反斜線加字母的寫法吃掉，
+ * 結尾的反斜線還會把收尾的引號變成字串的一部分。CR 與行分隔字元在 Pug / 舊版 JS 裡等於換行，也要跳脫。
+ */
+const toQuotedString = (str: string, quote: '"' | "'") =>
+  quote +
+  str
+    .split("")
+    .map((char) =>
+      char === quote ? BACKSLASH + char : (QUOTED_ESCAPES[char] ?? char)
+    )
+    .join("") +
+  quote;
+
+/** 有換行的值用模板字串保留換行；反斜線、反引號、`${`（模板字串的插值）前面補反斜線 */
+const toTemplateString = (str: string) =>
+  "`" +
+  str
+    .split(BACKSLASH)
+    .join(BACKSLASH + BACKSLASH)
+    .split("`")
+    .join(BACKSLASH + "`")
+    .split("${")
+    .join(BACKSLASH + "${") +
+  "`";
+
+/**
+ * HTML 裡的字寫進 Pug 之後只能是資料。`#id`、`.class` 簡寫的位置沒有引號可以包，
  * 只有 Pug 認得的單純識別字才照寫；其他的（括號、點、空白…）會被 Pug 當成後面的語法，
  * 例如 `#x(onclick=alert(1))` 的括號就是屬性、裡面是會執行的 JS。
  */
@@ -13,31 +53,43 @@ const isShorthandId = (str: string) => /^[\w-]+$/.test(str);
 
 const isShorthandClass = (str: string) => /^-{0,2}[_a-zA-Z][\w-]*$/.test(str);
 
-export const isPlainTagName = (str: string) => /^\w(?:[-:\w]*\w)?$/.test(str);
-
-const LINE_SEPARATOR = 0x2028;
-const PARAGRAPH_SEPARATOR = 0x2029;
-const BYTE_ORDER_MARK = 0xfeff;
+const isPlainTagName = (str: string) => /^\w(?:[-:\w]*\w)?$/.test(str);
 
 /**
- * 屬性名稱一樣沒有可靠的引號寫法（各版 Pug 對引號裡的反斜線、括號處理不同），所以只輸出
- * 由這些字元組成、括號成對的名稱：英數、非 ASCII 的字（各種語言的名稱），加上 HTML 與常見框架會用到的符號
- * （`@click`、`:href`、`#default`、`*ngIf`、`[(ngModel)]`、`[style.width.%]`、`?disabled`、`on:click|once`）。
- * 引號、反引號、反斜線、`=`、`,`、`!`、`/`、空白在 Pug 的屬性列裡都有意義，帶這些字元的名稱不輸出。
+ * Pug 會先把這些字開頭的一行當成自己的語法（`if`、`each`、`include`…），輪不到標籤：
+ * `<if>x()</if>` 照寫成 `if x()` 就是一個會執行的條件式。`doctype` 連後面接別的字也算。
  */
+const PUG_KEYWORD =
+  /^(?:(?:if|unless|else|each|for|while|case|when|default|extends?|include|mixin|block|append|prepend|yield)(?!\w)|doctype)/;
+
+/** 標籤名稱：單純的識別字照寫；其他的改用 Pug「標籤名稱是運算式」的寫法，名稱放在字串裡 */
+export const compileTagName = (name: string) =>
+  isPlainTagName(name) && !PUG_KEYWORD.test(name)
+    ? name
+    : `#{${toQuotedString(name, '"')}}`;
+
+/** 可以不加引號直接寫的屬性名稱字元：英數、HTML 與常見框架會用到的符號、非 ASCII 的字 */
 const ASCII_ATTR_NAME_CHAR = /^[A-Za-z0-9_\-:.@#$*%|?()[\]{}]$/;
+
+/** 行分隔字元、BOM、控制字元與不換行空白：不管有沒有引號都不該出現在名稱裡 */
+const isUnprintable = (code: number) =>
+  code < 0x20 ||
+  (code >= 0x7f && code <= 0xa0) ||
+  code === LINE_SEPARATOR ||
+  code === PARAGRAPH_SEPARATOR ||
+  code === BYTE_ORDER_MARK;
 
 const isAttrNameChar = (char: string) => {
   const code = char.charCodeAt(0);
-  if (code < 0x80) return ASCII_ATTR_NAME_CHAR.test(char);
-  // ASCII 以外只排除控制字元、不換行空白（0x80–0xA0）、行分隔字元與 BOM
-  return (
-    code > 0xa0 &&
-    code !== LINE_SEPARATOR &&
-    code !== PARAGRAPH_SEPARATOR &&
-    code !== BYTE_ORDER_MARK
-  );
+  return code < 0x80 ? ASCII_ATTR_NAME_CHAR.test(char) : !isUnprintable(code);
 };
+
+/**
+ * 屬性之間不用逗號分隔時，Pug 會把「值後面的空白加運算符號」當成同一個運算式繼續讀：
+ * `a="x" [f()]="y"` 的 `[f()]` 會被執行。只有這些字元開頭的名稱不會被接上去。
+ */
+const isSafeNameStart = (char: string) =>
+  char.charCodeAt(0) < 0x80 ? /^[A-Za-z0-9_:@#$]$/.test(char) : true;
 
 const BRACKET_PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
@@ -51,11 +103,39 @@ const hasBalancedBrackets = (str: string) => {
   return stack.length === 0;
 };
 
-const isSafeAttrName = (str: string) =>
-  str !== "" && str.split("").every(isAttrNameChar) && hasBalancedBrackets(str);
+/**
+ * 屬性名稱的寫法：
+ * - 由上面那些字元組成、括號成對的名稱照寫（`@click`、`:href`、`#default`、`*ngIf`、`[(ngModel)]`、`?disabled`）。
+ * - 其他的（帶 `/`、`!`、`,`、`=`、`+`、空白、不成對的括號，或不用逗號分隔時以運算符號開頭）加引號，
+ *   Pug 會把引號裡的字照字面當名稱。
+ * - 引號也包不住的不輸出（回 null）：空字串、帶反斜線、同時有兩種引號、帶控制字元或行分隔字元。
+ */
+const compileAttrName = (name: string, attrSep: string) => {
+  if (name === "") return null;
+  const chars = name.split("");
+  if (
+    chars.every(isAttrNameChar) &&
+    hasBalancedBrackets(name) &&
+    (attrSep.includes(",") || isSafeNameStart(chars[0]))
+  )
+    return name;
+  if (
+    name.includes(BACKSLASH) ||
+    chars.some((char) => isUnprintable(char.charCodeAt(0))) ||
+    (name.includes(`'`) && name.includes(`"`))
+  )
+    return null;
+  return name.includes(`'`) ? `"${name}"` : `'${name}'`;
+};
+
+/** 同名的屬性只留第一個（HTML 的規則）；Pug 遇到重複的名稱會編譯失敗 */
+const dedupeAttrs = (attrs: Attr[]) =>
+  attrs.filter(
+    ({ key }, index) => attrs.findIndex((attr) => attr.key === key) === index
+  );
 
 export const formatAttrsForTag = (attrs: Attr[], options: CompileOptions) =>
-  attrs.reduce<{
+  dedupeAttrs(attrs).reduce<{
     className: string;
     id: string;
     attrs: Attr[];
@@ -87,59 +167,29 @@ export const formatAttrsForTag = (attrs: Attr[], options: CompileOptions) =>
     { className: "", id: "", attrs: [] }
   );
 
-const BACKSLASH = String.fromCharCode(92);
-
-/** 引號字串裡不能照寫的字元 → 跳脫後的寫法（引號本身另外處理：只跳脫用來包字串的那一種） */
-const QUOTED_ESCAPES: Record<string, string> = {
-  [BACKSLASH]: BACKSLASH + BACKSLASH,
-  [String.fromCharCode(13)]: BACKSLASH + "r",
-  [String.fromCharCode(LINE_SEPARATOR)]: BACKSLASH + "u2028",
-  [String.fromCharCode(PARAGRAPH_SEPARATOR)]: BACKSLASH + "u2029",
-};
-
-/**
- * Pug 的屬性值是 JS 運算式，這裡把值寫成 JS 字串：反斜線、用來包字串的那種引號都要跳脫，
- * 不然 JS 會把反斜線加字母的寫法吃掉，結尾的反斜線還會把收尾的引號變成字串的一部分。
- */
-const toQuotedString = (str: string, quote: '"' | "'") =>
-  quote +
-  str
-    .split("")
-    .map((char) =>
-      char === quote ? BACKSLASH + char : (QUOTED_ESCAPES[char] ?? char)
-    )
-    .join("") +
-  quote;
-
-/** 有換行的值用模板字串保留換行；反斜線、反引號、`${`（模板字串的插值）前面補反斜線 */
-const toTemplateString = (str: string) =>
-  "`" +
-  str
-    .split(BACKSLASH)
-    .join(BACKSLASH + BACKSLASH)
-    .split("`")
-    .join(BACKSLASH + "`")
-    .split("${")
-    .join(BACKSLASH + "${") +
-  "`";
-
 const wrapInQuotes = (
   str: string | undefined,
-  options: Pick<CompileOptions, "doubleQuotes">
+  options: Pick<CompileOptions, "doubleQuotes" | "unescapedAttributes">
 ) => {
   if (str === undefined) return null;
-  if (/\n/.test(str)) return toTemplateString(str);
-  if (options.doubleQuotes && !str.includes(`"`))
-    return toQuotedString(str, `"`);
-  return toQuotedString(str, `'`);
+  // `!=` 的值 Pug 不跳脫、直接放進 `"…"`：值裡的雙引號會把屬性提早結束，後面的字變成別的屬性
+  const value = options.unescapedAttributes
+    ? str.split(`"`).join("&quot;")
+    : str;
+  if (/\n/.test(value)) return toTemplateString(value);
+  if (options.doubleQuotes && !value.includes(`"`))
+    return toQuotedString(value, `"`);
+  return toQuotedString(value, `'`);
 };
 
 export const compileAttrs = (attrs: Attr[], options: CompileOptions) =>
-  attrs
-    .filter(({ key }) => isSafeAttrName(key))
-    .map(({ key, value }) =>
-      [key, wrapInQuotes(value, options)]
+  dedupeAttrs(attrs)
+    .map(({ key, value }) => {
+      const name = compileAttrName(key, options.attrSep);
+      if (name === null) return null;
+      return [name, wrapInQuotes(value, options)]
         .filter((str) => str != null)
-        .join(`${options.unescapedAttributes ? "!=" : "="}`)
-    )
+        .join(`${options.unescapedAttributes ? "!=" : "="}`);
+    })
+    .filter((str) => str != null)
     .join(options.attrSep);

@@ -1,133 +1,307 @@
+import pug from "pug";
+
 import { convert } from "../main";
+import type { PublicOptions } from "../models";
 
 /**
- * HTML 裡的字（屬性值、屬性名稱、id、class、標籤名稱）寫進 Pug 之後只能是資料：
- * Pug 的屬性值是 JS 運算式，名稱、簡寫的位置也有自己的語法，原樣搬過去的話，
- * 內容會變樣（反斜線被 JS 吃掉），或變成 Pug 編譯時執行的程式。
+ * HTML 裡的字（屬性值、屬性名稱、id、class、標籤名稱、文字裡的換行）寫進 Pug 之後只能是資料。
+ * Pug 的屬性值是 JS 運算式，名稱、簡寫、行首也各有語法；原樣搬過去的話，內容會變樣，
+ * 或變成 Pug render 時執行的程式。
+ *
+ * 這裡拿真的 Pug 來 render：內容裡放 `flag()`，render 完檢查它有沒有被呼叫。
  */
-const toPug = (html: string, options = {}) =>
+const B = String.fromCharCode(92); // 反斜線
+const CR = String.fromCharCode(13);
+const NBSP = String.fromCharCode(0xa0);
+const LINE_SEPARATOR = String.fromCharCode(0x2028);
+
+type Options = Partial<PublicOptions>;
+
+const toPug = (html: string, options: Options = {}) =>
   convert(html, { bodyLess: true, ...options }).trimEnd();
 
-/** 取出第一個屬性值的寫法（JS 字串），照 JS 的規則求值，看得到的字要跟 HTML 裡的一模一樣 */
-const evalFirstAttrValue = (pug: string) => {
-  const literal = /^[^(]*\([^=]+!?=([\s\S]*)\)$/.exec(pug)?.[1];
-  if (literal === undefined) throw new Error(`找不到屬性值：${pug}`);
-  return new Function(`return (${literal});`)() as unknown;
+const render = (html: string, options: Options = {}) => {
+  let called = 0;
+  const flag = () => {
+    called += 1;
+    // 內容變成迴圈時不要把測試跑掛
+    if (called > 20) throw new Error("flag() 被重複呼叫");
+    return "FLAG";
+  };
+  const source = toPug(html, options);
+  const out: string = pug.render(source, { flag });
+  return { source, out, called };
 };
 
-describe("屬性值寫成 JS 字串時要跳脫", () => {
-  test("結尾的反斜線不會把收尾的引號跳脫掉", () => {
-    expect(toPug(`<div title="a\\" lang="en"></div>`)).toBe(
-      `div(title="a\\\\", lang="en")`
-    );
-  });
+const OPTION_SETS: Array<[string, Options]> = [
+  ["預設", {}],
+  ["不用逗號", { attrComma: false }],
+  ["不跳脫屬性", { unescapedAttributes: true }],
+  ["不用逗號、不跳脫屬性", { attrComma: false, unescapedAttributes: true }],
+  ["單引號", { doubleQuotes: false }],
+  ["class 放屬性", { inlineCSS: true }],
+  ["class 放最後", { classesAtEnd: true }],
+  ["不用逗號、class 放最後", { attrComma: false, classesAtEnd: true }],
+  ["vue", { parser: "vue" }],
+  ["vue、不用逗號", { parser: "vue", attrComma: false }],
+];
 
-  test.each([
-    ["反斜線加字母", `a\\nb\\tc`],
-    ["結尾的反斜線", `a\\`],
-    ["連續的反斜線", `a\\\\b`],
-    ["只有雙引號", `say "hi"`],
-    ["只有單引號", `it's`],
+const HOSTILE_HTML: Array<[string, string]> = [
+  ["值結尾反斜線，後面接名稱帶引號的屬性", `<div title="a${B}" x"+flag()+"=""></div>`],
+  ["值同時有兩種引號", `<div title=a"+flag()+'b></div>`],
+  ["多行值裡的模板插值", `<div title="l1\n\${flag()} \`\${flag()}\`">t</div>`],
+  ["名稱以中括號開頭", `<div a="x" [flag()]="y"></div>`],
+  ["名稱以小括號開頭", `<div a="x" (flag())="y"></div>`],
+  ["名稱以大括號開頭", `<div a="x" {flag()}="y"></div>`],
+  ["名稱以問號開頭", `<div a="x" ?flag():1></div>`],
+  ["名稱以減號開頭", `<div a="x" -flag()></div>`],
+  ["名稱以星號開頭", `<div a="x" *flag()></div>`],
+  ["名稱以百分比開頭", `<div a="x" %flag()></div>`],
+  ["名稱以直線開頭", `<div a="x" |flag()></div>`],
+  ["名稱以點開頭", `<div a="x" .concat(flag())="y"></div>`],
+  ["多行值後面接運算符號開頭的名稱", `<div a="x\ny" [flag()]="y"></div>`],
+  ["沒有值的屬性後面接運算符號開頭的名稱", `<div a (flag())></div>`],
+  ["script 的屬性", `<script a="x" [flag()]="y">var a = 1;</script>`],
+  ["id 帶括號", `<div id="x(onclick=flag())">t</div>`],
+  ["class 帶括號", `<p class="a(b=flag())">t</p>`],
+  ["標籤名稱帶括號", `<div(title=flag())>x</div(title=flag())>`],
+  ["標籤 if", `<if>flag()</if>`],
+  ["標籤 unless", `<unless>flag()</unless>`],
+  ["標籤 else", `<else>flag()</else>`],
+  ["標籤 if-x", `<if-x>*flag()</if-x>`],
+  ["標籤 each", `<each>x in [flag()]<p>a</p></each>`],
+  ["標籤 for", `<for>x in [flag()]<p>a</p></for>`],
+  ["標籤 while", `<while>flag()</while>`],
+  ["標籤 case / when / default", `<case>flag()<when>1</when><default>x</default></case>`],
+  ["標籤 include", `<include>no-such-file.pug</include>`],
+  ["標籤 extends", `<extends>no-such-file.pug</extends>`],
+  ["標籤 block / append / prepend", `<block>a</block><append>b</append><prepend>c</prepend>`],
+  ["標籤 mixin", `<mixin>foo<p>a</p></mixin>`],
+  ["標籤 yield", `<yield></yield>`],
+  ["標籤 doctypex", `<doctypex>x</doctypex>`],
+  ["文字裡單獨的 CR", `<p>hello${CR}- flag()</p>`],
+  ["最外層文字裡單獨的 CR", `hello${CR}- flag()`],
+  ["註解裡單獨的 CR", `<!-- x${CR}- flag() -->`],
+  ["script 裡單獨的 CR", `<script>var a = 1;${CR}- flag()</script>`],
+  ["style 裡單獨的 CR", `<style>a{}${CR}- flag()</style>`],
+  ["id 重複、第二個不是識別字", `<div id="a" id="b.c">t</div>`],
+];
+
+describe.each(OPTION_SETS)("不可信的 HTML 不會變成程式（%s）", (_, options) => {
+  test.each(HOSTILE_HTML)("%s", (__, html) => {
+    let result: ReturnType<typeof render>;
+    try {
+      result = render(html, options);
+    } catch (error) {
+      // vue 的 parser 遇到不合法的 HTML 會在轉換時就丟錯：沒有產出 Pug，也就沒有東西會執行
+      const source = (() => {
+        try {
+          return toPug(html, options);
+        } catch {
+          return null;
+        }
+      })();
+      if (source === null) return;
+      throw new Error(`Pug 編不過：${(error as Error).message}\n${source}`);
+    }
+    expect(result.called).toBe(0);
+  });
+});
+
+describe("屬性值來回之後一字不差", () => {
+  const VALUES: Array<[string, string]> = [
+    ["反斜線加字母", `a${B}nb${B}tc`],
+    ["結尾的反斜線", `a${B}`],
+    ["連續的反斜線", `a${B}${B}b`],
+    ["單引號", `it's`],
     ["模板字串的符號", "a${1+1}b`c"],
-  ])("%s：求值之後一字不差", (_, value) => {
-    const pug = toPug(`<div title='${value.replace(/'/g, "&#39;")}'></div>`);
-    expect(evalFirstAttrValue(pug)).toBe(value.replace(/'/g, "&#39;"));
+    ["多行、帶模板字串的符號與反斜線", "line1\n${1+1} `x` " + B + "n"],
+    ["單獨的 CR", `a${CR}b`],
+    ["行分隔字元", `a${LINE_SEPARATOR}b`],
+    ["Pug 的插值寫法", "#{1+1} !{1+1} #[b x]"],
+    ["空字串", ""],
+  ];
+
+  describe.each(OPTION_SETS)("%s", (_, options) => {
+    test.each(VALUES)("%s", (__, value) => {
+      // `!=` 讓 Pug 把值原樣放回 HTML，才能逐字比對
+      const { out, called } = render(`<div title="${value}"></div>`, {
+        ...options,
+        unescapedAttributes: true,
+      });
+      expect(out).toBe(`<div title="${value}"></div>`);
+      expect(called).toBe(0);
+    });
   });
 
-  test("同時有單引號與雙引號", () => {
-    // 不加引號的屬性值可以同時帶兩種引號
-    const pug = toPug(`<div title=a"b'c></div>`);
-    expect(pug).toBe(`div(title='a"b\\'c')`);
-    expect(evalFirstAttrValue(pug)).toBe(`a"b'c`);
-  });
-
-  test("有換行的值用模板字串，裡面的 ${、反引號、反斜線照字面", () => {
-    const value = "line1\n${alert(1)} `x` \\n";
-    const pug = toPug(`<div title="${value}"></div>`);
-    expect(pug).toBe(
-      "div(title=`line1\n\\${alert(1)} \\`x\\` \\\\n`)"
+  test("結尾的反斜線不會把收尾的引號跳脫掉", () => {
+    expect(toPug(`<div title="a${B}" lang="en"></div>`)).toBe(
+      `div(title="a${B}${B}", lang="en")`
     );
-    expect(evalFirstAttrValue(pug)).toBe(value);
   });
 
-  test("unescapedAttributes 一樣跳脫", () => {
-    expect(
-      toPug(`<div title="a\\" lang="en"></div>`, { unescapedAttributes: true })
-    ).toBe(`div(title!="a\\\\", lang!="en")`);
+  test("同時有單引號與雙引號：跳脫包字串的那一種", () => {
+    const html = `<div title=a"b'c></div>`;
+    expect(toPug(html)).toBe(`div(title='a"b${B}'c')`);
+    expect(render(html).out).toBe(`<div title="a&quot;b'c"></div>`);
   });
 
-  test("單引號模式（doubleQuotes: false）", () => {
-    const pug = toPug(`<div title="it's \\ ok"></div>`, { doubleQuotes: false });
-    expect(pug).toBe(`div(title='it\\'s \\\\ ok')`);
-    expect(evalFirstAttrValue(pug)).toBe(`it's \\ ok`);
+  test("單獨的 CR、行分隔字元在引號字串裡寫成跳脫", () => {
+    expect(toPug(`<div title="a${CR}b"></div>`)).toBe(`div(title="a${B}rb")`);
+    expect(toPug(`<div title="a${LINE_SEPARATOR}b"></div>`)).toBe(
+      `div(title="a${B}u2028b")`
+    );
+  });
+
+  test("不跳脫屬性時，值裡的雙引號不會把屬性提早結束", () => {
+    const { source, out } = render(
+      `<div title='x" onmouseover="flag()'></div>`,
+      { unescapedAttributes: true }
+    );
+    expect(source).toBe(
+      `div(title!="x&quot; onmouseover=&quot;flag()")`
+    );
+    expect(out).toBe(`<div title="x&quot; onmouseover=&quot;flag()"></div>`);
   });
 });
 
-describe("屬性名稱不能帶進 Pug 的語法", () => {
-  test.each([
-    ["雙引號", `<div a"b="1" lang="en"></div>`],
-    ["單引號", `<div a'b="1" lang="en"></div>`],
-    ["反引號", "<div a`b=\"1\" lang=\"en\"></div>"],
-    ["反斜線", `<div a\\b="1" lang="en"></div>`],
-    ["逗號", `<div a,b="1" lang="en"></div>`],
-    ["驚嘆號", `<div a!b="1" lang="en"></div>`],
-    ["沒有成對的括號", `<div a(b="1" lang="en"></div>`],
-    ["沒有成對的右括號", `<div a)b="1" lang="en"></div>`],
-  ])("名稱含%s的屬性不輸出", (_, html) => {
-    expect(toPug(html)).toBe(`div(lang="en")`);
+describe("屬性名稱", () => {
+  const FRAMEWORK_HTML = `<a href="x" @click.prevent="go" :href="url" #default="{ item }" (click)="go()" [(ngModel)]="v" *ngIf="ok" [style.width.%]="w" ?disabled="d" .prop="p" on:click|once="h" v-slot:[name]="x" data-名稱="值">t</a>`;
+
+  test("用逗號分隔時，常見框架與非英文的名稱照寫、不加引號", () => {
+    expect(toPug(FRAMEWORK_HTML)).toBe(
+      `a(href="x", @click.prevent="go", :href="url", #default="{ item }", (click)="go()", [(ngModel)]="v", *ngIf="ok", [style.width.%]="w", ?disabled="d", .prop="p", on:click|once="h", v-slot:[name]="x", data-名稱="值") t`
+    );
+    expect(render(FRAMEWORK_HTML).out).toBe(FRAMEWORK_HTML);
   });
 
-  test("值以反斜線結尾、後面接名稱帶引號的屬性，不會變成程式", () => {
-    const pug = toPug(`<div title="a\\" x"+alert(1)+"=""></div>`);
-    expect(pug).toBe(`div(title="a\\\\")`);
+  test("不用逗號時，運算符號開頭的名稱加引號，其他照寫", () => {
+    expect(toPug(FRAMEWORK_HTML, { attrComma: false })).toBe(
+      `a(href="x" @click.prevent="go" :href="url" #default="{ item }" '(click)'="go()" '[(ngModel)]'="v" '*ngIf'="ok" '[style.width.%]'="w" '?disabled'="d" '.prop'="p" on:click|once="h" v-slot:[name]="x" data-名稱="值") t`
+    );
+    expect(render(FRAMEWORK_HTML, { attrComma: false }).out).toBe(
+      FRAMEWORK_HTML
+    );
   });
 
   test.each([
-    [`<a @click.prevent="go" :href="url" #default="{ item }"></a>`],
-    [`<a v-on:click="go" v-slot:[name]="x" data-名稱="值"></a>`],
-    [`<a (click)="go()" [(ngModel)]="v" *ngIf="ok" [class.active]="on"></a>`],
-  ])("常見框架與非英文的名稱照舊輸出：%s", (html) => {
-    const names = Array.from(html.matchAll(/\s([^\s=]+)=/g), (m) => m[1]);
-    const pug = toPug(html);
-    for (const name of names) expect(pug).toContain(`${name}=`);
+    ["驚嘆號", `a!b`],
+    ["逗號", `a,b`],
+    ["加號", `a+b`],
+    ["分號", `a;b`],
+    ["沒有成對的左括號", `a(b`],
+    ["沒有成對的右括號", `a)b`],
+    ["順序不對的括號", `a)(b`],
+    ["種類不對的括號", `a(]b`],
+    ["雙引號", `a"b`],
+    ["反引號", "a`b"],
+  ])("名稱含%s：加引號，照字面當名稱", (_, name) => {
+    const html = `<div ${name}="1" lang="en">t</div>`;
+    for (const options of [{}, { attrComma: false }]) {
+      const { source, out, called } = render(html, options);
+      expect(source).toContain(`'${name}'="1"`);
+      expect(out).toBe(html);
+      expect(called).toBe(0);
+    }
+  });
+
+  test("名稱含單引號：用雙引號包", () => {
+    const html = `<div a'b="1" lang="en">t</div>`;
+    expect(toPug(html)).toBe(`div("a'b"="1", lang="en") t`);
+    expect(render(html).out).toBe(html);
+  });
+
+  test.each([
+    ["反斜線", `a${B}b`],
+    ["兩種引號", `a"b'c`],
+    ["不換行空白", `a${NBSP}b`],
+    ["行分隔字元", `a${LINE_SEPARATOR}b`],
+  ])("名稱含%s：引號也包不住，不輸出", (_, name) => {
+    for (const options of [{}, { attrComma: false }]) {
+      expect(toPug(`<div ${name}="1" lang="en">t</div>`, options)).toBe(
+        `div(lang="en") t`
+      );
+    }
+  });
+
+  test("同名的屬性只留第一個", () => {
+    expect(render(`<div a="1" a="2">t</div>`).out).toBe(`<div a="1">t</div>`);
+    expect(toPug(`<div id="a" id="b.c">t</div>`)).toBe(`#a t`);
   });
 });
 
-describe("id、class 的簡寫與標籤名稱", () => {
-  test("id 不是單純的識別字就寫成一般屬性", () => {
-    expect(toPug(`<div id="x(onclick=alert(1))"></div>`)).toBe(
-      `div(id="x(onclick=alert(1))")`
-    );
-    expect(toPug(`<div id="a.b"></div>`)).toBe(`div(id="a.b")`);
-    expect(toPug(`<div id="a b"></div>`)).toBe(`div(id="a b")`);
+describe("id、class 的簡寫", () => {
+  test.each([
+    ["括號", `x(onclick=alert(1))`],
+    ["點", `a.b`],
+    ["空白", `a b`],
+    ["井號", `a#b`],
+    ["非英文", `標題`],
+  ])("id 含%s：寫成一般屬性", (_, id) => {
+    expect(toPug(`<div id="${id}"></div>`)).toBe(`div(id="${id}")`);
   });
 
   test("單純的 id 照舊用簡寫", () => {
     expect(toPug(`<div id="main-1"></div>`)).toBe(`#main-1`);
   });
 
-  test("class 有任何一個不是單純的識別字，就整個寫成一般屬性", () => {
-    expect(toPug(`<p class="a(b=alert(1))"></p>`)).toBe(
-      `p(class="a(b=alert(1))")`
+  test.each([
+    ["括號", `a(b=alert(1))`],
+    ["冒號與斜線", `ok md:flex w-1/2`],
+    ["連續的空白", `a  b`],
+    ["數字開頭", `ok 2col`],
+    ["三個連字號開頭", `---a`],
+    ["點", `a.b`],
+  ])("class 含%s：整個寫成一般屬性", (_, className) => {
+    expect(toPug(`<p class="${className}"></p>`)).toBe(
+      `p(class="${className}")`
     );
-    expect(toPug(`<p class="ok md:flex w-1/2"></p>`)).toBe(
-      `p(class="ok md:flex w-1/2")`
-    );
-    expect(toPug(`<p class="a  b"></p>`)).toBe(`p(class="a  b")`);
   });
 
   test("單純的 class 照舊用簡寫", () => {
-    expect(toPug(`<p class="a b-c"></p>`)).toBe(`p.a.b-c`);
+    expect(toPug(`<p class="a b-c --d"></p>`)).toBe(`p.a.b-c.--d`);
+  });
+});
+
+describe("標籤名稱", () => {
+  test.each([
+    ["括號", `div(title=alert(1))`],
+    ["點", `my.tag`],
+    ["結尾是連字號", `my-`],
+    ["結尾是冒號", `svg:`],
+    ["Pug 的關鍵字", `if`],
+    ["關鍵字接連字號", `each-item`],
+    ["doctype 開頭", `doctypex`],
+  ])("%s：名稱放進字串", (_, name) => {
+    const html = `<${name}>x</${name}>`;
+    expect(toPug(html)).toBe(`#{"${name}"} x`);
+    expect(render(html).out).toBe(html);
   });
 
-  test("標籤名稱帶 Pug 語法時，改用字串寫標籤名稱", () => {
-    expect(
-      toPug(`<div(title=alert(1))>x</div(title=alert(1))>`)
-    ).toBe(`#{"div(title=alert(1))"} x`);
+  test.each([
+    ["自訂元素", `my-el`],
+    ["帶命名空間", `svg:rect`],
+    ["關鍵字開頭的一般標籤", `form`],
+    ["關鍵字開頭的一般標籤", `footer`],
+    ["關鍵字開頭的一般標籤", `blockquote`],
+    ["關鍵字開頭的一般標籤", `iframe`],
+  ])("%s：照寫", (_, name) => {
+    const html = `<${name}>x</${name}>`;
+    expect(toPug(html)).toBe(`${name} x`);
+    expect(render(html).out).toBe(html);
+  });
+});
+
+describe("文字、註解、script、style 裡的 CR", () => {
+  test("單獨的 CR 當成換行，後面的字還是文字", () => {
+    expect(render(`<p>hello${CR}- flag()</p>`)).toMatchObject({
+      out: `<p>hello\n- flag()</p>`,
+      called: 0,
+    });
   });
 
-  test("一般與自訂元素的標籤名稱照舊", () => {
-    expect(toPug(`<my-el>x</my-el>`)).toBe(`my-el x`);
-    expect(toPug(`<svg:rect>x</svg:rect>`)).toBe(`svg:rect x`);
+  test("CRLF 的結果跟 LF 一樣", () => {
+    const html = `<div>\n  <p>a</p>\n  <!-- c\n  d -->\n  <script>\n    var a = 1;\n  </script>\n</div>`;
+    expect(toPug(html.split("\n").join(CR + "\n"))).toBe(toPug(html));
   });
 });
