@@ -1,6 +1,11 @@
 import { encode } from "html-entities";
 
-import { compileAttrs, formatAttrsForTag, wrapAttrs } from "./compile-attrs";
+import {
+  compileAttrs,
+  formatAttrsForTag,
+  isPlainTagName,
+  wrapAttrs,
+} from "./compile-attrs";
 import {
   Comment,
   CompileOptions,
@@ -104,12 +109,16 @@ const compileStyle = (node: Style, options: CompileOptions) =>
 
 const compileTag = (node: Tag, options: CompileOptions) => {
   const { attrs, className, id } = formatAttrsForTag(node.attrs, options);
+  // 標籤名稱帶 Pug 語法（括號、點…）時不能照寫，改用 Pug 的「標籤名稱是運算式」寫法，名稱放在字串裡
+  const name = isPlainTagName(node.name)
+    ? node.name
+    : `#{${JSON.stringify(node.name)}}`;
 
   let tag = "";
   if (options.classesAtEnd) {
     tag = [
       getIndent(options),
-      node.name,
+      name,
       id ? `#${id}` : "",
       wrapAttrs(compileAttrs(attrs, options)),
       className ? "." + className.split(" ").join(".") : "",
@@ -119,7 +128,7 @@ const compileTag = (node: Tag, options: CompileOptions) => {
   } else {
     tag = [
       getIndent(options),
-      (id || className) && node.name === "div" ? "" : node.name,
+      (id || className) && node.name === "div" ? "" : name,
       id ? `#${id}` : "",
       className ? "." + className.split(" ").join(".") : "",
       wrapAttrs(compileAttrs(attrs, options)),
