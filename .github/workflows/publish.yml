@@ -1,0 +1,47 @@
+# 手動補發某個已經建好的 release 到 npm。
+#
+# release-please.yml 只在「這一輪新建了 release」時才發佈；release 建好但發佈失敗
+# （例如 NPM_TOKEN 過期）時，重跑那個 job 不會再發佈，因為 release 已經存在。
+# 這時到 Actions → publish → Run workflow，填要補發的 tag（例如 v5.3.3）。
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要發佈的 tag（例如 v5.3.3）
+        required: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
+        with:
+          version: 10
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'pnpm'
+      # tag 經環境變數傳進 shell，不直接展開在指令裡
+      - name: 確認 tag 與 package.json 的版號一致
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          VERSION="v$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::tag $TAG 與 package.json 的版號 $VERSION 不一致"
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm test
+      # 從 tag checkout 是 detached HEAD，跳過「必須在 main」的檢查
+      - run: pnpm publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
