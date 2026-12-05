@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [5.3.3](https://github.com/finpo/xhtml2pug/compare/v5.3.2...v5.3.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* HTML 裡的字寫進 Pug 時一律當資料，不會變成 Pug 語法 ([d8100ec](https://github.com/finpo/xhtml2pug/commit/d8100ece53aa84cc365249222337a8b6994cf8df))
+
 ## [5.3.2](https://github.com/finpo/xhtml2pug/compare/v5.3.1...v5.3.2) (2025-07-09)
 
 
