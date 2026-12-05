@@ -130,3 +130,19 @@ export interface PublicOptions {
   unescapedAttributes: boolean; 
 }
 ```
+
+### Escaping
+
+Everything taken from the HTML is written to Pug as data, never as Pug syntax:
+
+- Attribute values are JS string literals. Backslashes, the surrounding quote, carriage returns, line separators, and (in multi-line values) backticks and `${` are escaped, so a value comes back unchanged when the Pug is rendered. With `unescapedAttributes`, a double quote inside a value is written as `&quot;` so it cannot end the attribute early.
+- The `#id` / `.class` shorthand is used only for plain identifiers. Any other value is written as a normal attribute (`div(id="a.b")`, `p(class="md:flex w-1/2")`).
+- Attribute names used by HTML and by Vue, Angular, Alpine, Lit and Svelte (`@click`, `:href`, `#default`, `*ngIf`, `[(ngModel)]`, `?disabled`, `on:click|once`) and non-ASCII names are written as they are. A name containing other punctuation (`!`, `,`, `+`, `;`, unbalanced brackets) is quoted: `div('a!b'="1")`. Without commas between attributes (`attrComma: false`), a name that starts with an operator character is quoted too (`'[prop]'="x"`), because Pug would otherwise read it as part of the previous value.
+- An attribute is dropped when its name cannot be written safely even in quotes: it is empty, or contains a double quote, a backslash, whitespace, `=`, `>`, `/`, or control / line-separator characters. Pug copies an attribute name as it is into the code it generates and into the HTML it renders, so these characters would end up as code or as extra attributes.
+- When a name appears more than once on a tag, only the first attribute is kept (the HTML rule). Pug refuses duplicate attributes. With the `html` parser, names are compared case-insensitively (`ID` and `id` are the same attribute); with the `vue` parser they are case-sensitive.
+- A tag name that is not a plain identifier, or that Pug would read as a keyword (`if`, `each`, `include`, `block`, …), is written as a string: `#{"my.tag"}`, `#{"if"}`.
+- A lone carriage return in text, comments, `script` and `style` is treated as a line break, as Pug does.
+
+Interpolation is **not** escaped: `#{…}`, `!{…}` and `#[…]` are still Pug interpolation when the output is rendered. This applies to text, to the content of `script` and `style`, and to multi-line comments. Escape them before converting if the HTML is not trusted.
+
+The `html` parser is not a spec-compliant HTML parser: on malformed markup it can split attributes differently from a browser, so an attribute that is harmless in the browser can come out as several attributes. Parsing and re-serializing the HTML first is **not** enough (for example, an attribute name starting with `=` survives it). If the HTML is not trusted, run it through an allow-list sanitizer that removes attributes with unusual names before converting, or use the `vue` parser, which rejects such markup. Do not combine the `vue` parser with `unescapedAttributes` for untrusted HTML: the `vue` parser decodes character references in attribute values, and `unescapedAttributes` writes the decoded text back without encoding it again.
