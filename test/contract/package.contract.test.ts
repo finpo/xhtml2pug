@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
+import { convert as convertSource } from "../../src/index.ts";
 import { runNode } from "../helpers/cli.ts";
 import { fromRoot, ROOT } from "../helpers/paths.ts";
 
@@ -353,6 +354,30 @@ describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別�
     expect(code).toContain("function convert(");
     expect(code).not.toContain("__vite-browser-external");
     expect(code).not.toMatch(/process\.env\.NODE_ENV/);
+  });
+
+  // REIMAGINED_ARCHITECTURE.md §5（審查 M2）：esm-bundler 版的 Vue 預設用 innerHTML 解碼 entity
+  // （DOM sink，也需要 document），production 版的錯誤訊息是網址。打包後的程式直接在 Node 執行：
+  // 沒有 document，用到 innerHTML 解碼就會丟錯
+  it("RULE-036 RULE-019 [6.0] 打包版的 vue parser 不用 innerHTML 解碼，錯誤訊息不是網址", async () => {
+    const code = await buildBrowserBundle();
+    const dir = mkdtempSync(path.join(tmpdir(), "xhtml2pug-browser-"));
+    try {
+      const file = path.join(dir, "bundle.mjs");
+      writeFileSync(file, code);
+      const bundled = (await import(pathToFileURL(file).href)) as {
+        convert: typeof import("../../src/index.ts").convert;
+      };
+      const html =
+        "<p>a &amp; b<textarea>&lt;x&gt;</textarea>{{ a &amp;&amp; b }}</p>";
+      const options = { bodyLess: true, parser: "vue" } as const;
+      expect(bundled.convert(html, options)).toBe(convertSource(html, options));
+      expect(() => bundled.convert("<div><p></div>", options)).toThrow(
+        "Element is missing end tag.",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
