@@ -25,6 +25,7 @@ describe.each(["html", "vue"] as const)("parser %s", (parser) => {
     [`<p>&copy 2013</p>`, `p &copy 2013`],
     // 不是字元參照的 & 照舊編碼
     [`<p>Tom & Jerry &# x</p>`, `p Tom &amp; Jerry &amp;# x`],
+    [`<p>a && b &#x; c &</p>`, `p a &amp;&amp; b &amp;#x; c &amp;`],
     [`<p>a &lt;b&gt; "c" 'd'</p>`, `p a &lt;b&gt; &quot;c&quot; &apos;d&apos;`],
   ])("單行文字：%s", (html, expected) => {
     expect(toPug(html, { parser })).toBe(expected);
@@ -41,6 +42,18 @@ describe.each(["html", "vue"] as const)("parser %s", (parser) => {
     expect(visibleText(pug.render(toPug(html, { parser })))).toBe(
       visibleText(html),
     );
+  });
+
+  test("位數很多的數字參照照樣保留，不丟例外（#62）", () => {
+    // entities 6 的 decodeHTML 遇到這種長度會溢位丟 RangeError；瀏覽器顯示「A」
+    const ref = "&#" + "0".repeat(320) + "65;";
+    const hex = "&#x" + "0".repeat(300) + "41;";
+    const pugSrc = toPug(`<p>${ref}${hex}</p>`, { parser });
+
+    expect(pugSrc).toBe(`p ${ref}${hex}`);
+    // render 出來的 HTML 與原本相同，瀏覽器看到的就相同（這裡不能用 visibleText：
+    // 它的 decodeHTML 同樣會溢位）
+    expect(pug.render(pugSrc)).toBe(`<p>${ref}${hex}</p>`);
   });
 
   test("encode: false 不變", () => {

@@ -54,12 +54,19 @@ const compileDoctype = (_: Doctype, options: CompileOptions) =>
 // 看不見的 NBSP 字元寫進 Pug，&#169; 也會變成 ©。
 //
 // 切成每段都以 & 開頭（第一段除外），一段裡只有一個 &：decodeHTML 照 HTML 文字內容的
-// 規則解碼（含沒分號的舊式 entity），有解碼出東西就表示開頭的 & 是字元參照
+// 規則解碼（含沒分號的舊式 entity），有解碼出東西就表示開頭的 & 是字元參照。
+//
+// &# 後面接數字、&#x 後面接十六進位數字，照規範一定是字元參照，直接判定：entities 6 的
+// decodeHTML 遇到位數很多的數字參照會溢位丟 RangeError（#62）
+const NUMERIC_REF = /^&#(?:[0-9]|[xX][0-9a-fA-F])/;
+const isCharRef = (chunk: string) =>
+  NUMERIC_REF.test(chunk) || decodeHTML(chunk) !== chunk;
+
 const encodeText = (text: string) =>
   text
     .split(/(?=&)/)
     .map((chunk) =>
-      chunk.startsWith("&") && decodeHTML(chunk) !== chunk
+      chunk.startsWith("&") && isCharRef(chunk)
         ? "&" + encode(chunk.slice(1))
         : encode(chunk)
     )
