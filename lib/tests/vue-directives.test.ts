@@ -146,6 +146,8 @@ test.each([
   [`<div :v-pre="x">{{ y }}</div>`],
   [`<div v-prefoo :a="x">{{ y }}</div>`],
   [`<v-pre :a="x">{{ y }}</v-pre>`],
+  // 開始標籤用 </ 結束：最後一段空隙不能讀進後面的 </v-pre
+  [`<v-pre :a="x" </v-pre>{{ y }}`],
 ])("不是 v-pre：%s", (html) => {
   expect(vueShape(render(toPug(html)))).toBe(vueShape(html));
 });
