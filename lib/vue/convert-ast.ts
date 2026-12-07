@@ -47,6 +47,20 @@ const isInterpolation = (
 // - 值從整個屬性的原始字串取：v-pre 元素上，寫在 v-pre 前面的 directive 被轉成一般屬性時，
 //   value.loc.source 不含外層引號，值本身的引號會被誤當成外層引號剝掉
 // - class 的空白照 vue（compiler-core 的 condense）併成一個再 trim，否則多行的 class 不會輸出成 .a.b
+//
+// entities 6 遇到位數很多的數字參照會溢位丟 RangeError（#62），解碼前先縮短位數，值不變：
+// 去掉前導零；剩下超過 8 位一定大於 0x10FFFF，照規範本來就解成 U+FFFD，直接換成 FFFD。
+// 只動數字本身，後面接的字（; 或其他）不變，解碼的判斷因此相同
+const shortenNumericRefs = (value: string) =>
+  value.replace(
+    /&#(?:([xX])([0-9a-fA-F]+)|([0-9]+))/g,
+    (_, x: string | undefined, hex: string | undefined, dec: string | undefined) => {
+      const digits = (hex ?? dec ?? "").replace(/^0+(?=.)/, "");
+      if (digits.length <= 8) return `&#${x ?? ""}${digits}`;
+      return x ? `&#${x}FFFD` : "&#65533";
+    }
+  );
+
 const decodeAttrValue = (attr: AttributeNode) => {
   const afterName = attr.loc.source.slice(attr.name.length);
   const value = afterName
@@ -57,7 +71,9 @@ const decodeAttrValue = (attr: AttributeNode) => {
     value.length >= 2 &&
     (quote === '"' || quote === "'") &&
     value.endsWith(quote);
-  const decoded = decodeHTMLAttribute(quoted ? value.slice(1, -1) : value);
+  const decoded = decodeHTMLAttribute(
+    shortenNumericRefs(quoted ? value.slice(1, -1) : value)
+  );
   return attr.name === "class"
     ? decoded.replace(/[ \t\n\f\r]+/g, " ").trim()
     : decoded;
