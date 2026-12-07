@@ -54,9 +54,9 @@ beforeAll(() => {
   fs.mkdirSync(scope, { recursive: true });
   fs.renameSync(path.join(workDir, "package"), path.join(scope, "xhtml2pug"));
 
-  // 套件與暫存專案（扮演使用端）的版號都改成跟 repo 不同的值：--version 要印出套件
-  // 自己的版號。yargs 自動猜版號時讀的是使用端專案的 package.json，跟 repo 版號相同的話
-  // 測試會碰巧通過
+  // 套件的版號改成跟 repo 不同的值：--version 要印出套件自己的版號。yargs 自動猜版號時
+  // 讀的是 yargs 所在位置往上找到的 package.json：真實安裝是使用端專案，這裡 yargs 在
+  // repo 的 node_modules，猜到的是 repo 的版號，跟套件相同的話測試會碰巧通過
   const pkgPath = path.join(scope, "xhtml2pug", "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
   fs.writeFileSync(
@@ -65,7 +65,7 @@ beforeAll(() => {
   );
   fs.writeFileSync(
     path.join(workDir, "package.json"),
-    JSON.stringify({ private: true, version: "9.9.9" }),
+    JSON.stringify({ private: true }),
   );
 }, 120_000);
 
