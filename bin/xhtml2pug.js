@@ -120,6 +120,8 @@ async function init() {
     console.log(result);
   } catch (err) {
     console.error(err);
+    // 只印錯誤的話結束碼是 0，腳本與 CI 會當成成功，還留下空的輸出檔（#54）
+    process.exitCode = 1;
   }
 }
 

@@ -114,6 +114,15 @@ test("CLI 沒有 stdin 時 --help 印出說明", () => {
   expect(result.stdout).toContain("--bodyLess");
 });
 
+test("CLI 轉換失敗時結束碼不是 0（#54）", () => {
+  // vue parser 遇到沒有結束標籤的元素會丟錯
+  const result = cli(["--parser", "vue"], "<div><p></div>");
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("missing end tag");
+});
+
 // .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
 test.each([
   ["bundler", "esnext", "mts"],
