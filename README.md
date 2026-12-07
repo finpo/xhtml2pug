@@ -11,7 +11,7 @@ and there are some bug issues that make it difficult to use
 therefore fork to fix related issues
 
 Converts **HTML** and **Vue** like syntax to **Pug** templating language.  
-Requires Node.js `20.19` or `22.12` and higher. Node.js 20 is end-of-life; CI tests Node.js 22, 24 and 26.
+Requires Node.js `^20.19.0` or `>=22.12.0`. Node.js 20 is end-of-life; CI tests Node.js 22, 24 and 26.
 
 Turns this
 
@@ -114,7 +114,7 @@ const pug = convert(html, { symbol: '\t' });
 
 Two defaults differ from the CLI: `attrComma` and `doubleQuotes` are `true` in the API and `false` in the CLI.
 
-`PublicOptions` is not exported. To type an options object, use `Parameters<typeof convert>[1]`.
+`PublicOptions` is not exported. To type an options object, use `NonNullable<Parameters<typeof convert>[1]>`.
 
 ```ts
 interface PublicOptions {
