@@ -118,13 +118,20 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
   {
     id: "F2",
     description:
-      "#98：inline 內容之間的空白輸出成一個空白（`| ` 行、`|  x`、行尾空格）；block 元素開頭只有空白的同一行文字拿掉",
-    // F2 只會：多出只有 `| ` 的行、`|` 後面多一個空格、行尾多或少空白。兩邊都抹平後應該相同
+      "#98：inline 內容之間的空白輸出成一個空白（`| ` 行、`|  x`、`tag  x`、行尾空格）；block 元素開頭只有空白的同一行文字拿掉",
+    // F2 只會：多出只有 `| ` 的行、文字前面多一個空格（`|  x`、標籤後的 `tag  x`）、行尾多或少空白。
+    // 兩邊都抹平後應該相同：縮排之後連續的空格算一個（pre 以外的文字，瀏覽器本來就把它們顯示成
+    // 一個；pre 的差異由 F1 的條件先歸類）
     normalize: (output) =>
       output
         .split("\n")
         .filter((line) => !/^[ \t]*\| $/.test(line))
-        .map((line) => line.replace(/^([ \t]*\|) {2}/, "$1 ").trimEnd())
+        .map((line) => {
+          const indent = (/^[ \t]*/.exec(line) as RegExpExecArray)[0];
+          return (
+            indent + line.slice(indent.length).replaceAll(/ {2,}/g, " ")
+          ).trimEnd();
+        })
         .join("\n"),
   },
 ];

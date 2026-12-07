@@ -156,6 +156,42 @@ describe("RULE-025: 純排版用的空白節點不輸出（6.0：inline 內容�
       "div Hello\n  p x\n",
     );
   });
+
+  // inline 元素裡第一段文字的開頭、最後一段文字的結尾：元素外面緊接 inline 內容時，這個空白會顯示
+  const edges = [
+    ["vue", "<p>a<code> b</code></p>", "p a\n  code  b\n"],
+    ["vue", "<p><code>a </code>b</p>", "p\n  code a \n  | b\n"],
+    [
+      "html",
+      "<p>a<code>\n  b\n</code>c</p>",
+      "p a\n  code\n    |  b \n  | c\n",
+    ],
+    [
+      "html",
+      "<p>a<span><b>x</b> </span>b</p>",
+      "p a\n  span\n    b x\n    | \n  | b\n",
+    ],
+  ] as const;
+
+  it.each(edges)(
+    "RULE-025 F2 #98 [6.0] parser=%s：inline 元素內側的空白，外面緊接 inline 內容時保留：%j",
+    (parser, html, expected) => {
+      const pug = convert(html, { bodyLess: true, parser });
+      expect(pug).toBe(expected);
+      expect(visibleTextOf(renderPug(pug))).toBe(visibleTextOf(html));
+    },
+  );
+
+  it.each([
+    ["vue", "<div><span> x </span></div>", "div\n  span x\n"],
+    ["html", "<div><code>\n  b\n</code></div>", "div\n  code\n    | b\n"],
+    ["vue", "<p>a<div> b</div></p>", "p a\n  div b\n"],
+  ] as const)(
+    "RULE-025 F2 #98 [6.0] parser=%s：外面沒有 inline 內容、或元素是 block 時照舊拿掉：%j",
+    (parser, html, expected) => {
+      expect(convert(html, { bodyLess: true, parser })).toBe(expected);
+    },
+  );
 });
 
 describe("RULE-027: 多行文字轉成 piped 行並修剪空白（6.0：pre / textarea / listing 原樣、只去 ASCII 空白，#99）", () => {
