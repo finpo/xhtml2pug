@@ -4,3 +4,10 @@
 # （strictDepBuilds），新增依賴時才會發現，再明確決定要不要跑（RULE-040）。
 # 6.0 拿掉 Parcel 之後，目前沒有任何依賴需要 build script。
 allowBuilds: {}
+
+# 最短發佈期限（pnpm 預設一天）的例外，只列確切版本。
+# - @finpo/xhtml2pug@5.3.7：測試拿它當 5.3.7 的參照實作（devDependencies 的 xhtml2pug-5）。
+#   它是本 repo 的發佈流程從 v5.3.7 tag 建置的，lockfile 鎖住 integrity；剛發佈還在期限內，
+#   CI 的 pnpm install --frozen-lockfile 會被擋。
+minimumReleaseAgeExclude:
+  - '@finpo/xhtml2pug@5.3.7'

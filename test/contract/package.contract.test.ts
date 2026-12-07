@@ -441,6 +441,15 @@ describe("RULE-040: 不執行依賴套件的 build script（供應鏈安裝政�
     expect(workspace["dangerouslyAllowAllBuilds"]).not.toBe(true);
   });
 
+  // 最短發佈期限的例外只能是自家套件的確切版本：放行整個套件名稱，等於之後每個新版本都不受期限保護
+  it("RULE-040 [6.0] minimumReleaseAgeExclude 只放行 @finpo/xhtml2pug 的確切版本", () => {
+    const excluded = (workspace["minimumReleaseAgeExclude"] ?? []) as unknown[];
+    for (const entry of excluded) {
+      expect(entry).toMatch(/^@finpo\/xhtml2pug@\d+\.\d+\.\d+$/);
+    }
+    expect(workspace["minimumReleaseAge"]).toBeUndefined();
+  });
+
   it("RULE-040 [6.0] 已安裝且帶 install script 的套件，都在 allowBuilds 明確決定", () => {
     const store = fromRoot("node_modules", ".pnpm");
     const withScripts = new Set<string>();
