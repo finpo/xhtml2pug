@@ -179,8 +179,8 @@ const convertChildren = (
                     ? c.content
                     : "",
                 )
-                .join("\n")
-                .trim(),
+                // 不先 trim：第一行的縮排要留著，正規化層才算得出共同縮排（F3）
+                .join("\n"),
             });
           } else {
             const elementChildren: Node[] = [];

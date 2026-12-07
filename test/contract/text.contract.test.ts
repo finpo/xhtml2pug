@@ -13,6 +13,17 @@ const BODYLESS = { bodyLess: true } as const;
 /** 空白的排版差異不算 */
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** 去掉頭尾的空白行與共同縮排（以縮排的字元數計），中間的空白行當成空行 */
+const dedent = (text: string): string[] => {
+  const all = text.replace(/^\n+|\s+$/g, "").split("\n");
+  const indent = Math.min(
+    ...all
+      .filter((l) => l.trim() !== "")
+      .map((l) => /^[ \t]*/.exec(l)![0].length),
+  );
+  return all.map((l) => (l.trim() === "" ? "" : l.slice(indent)));
+};
+
 describe("RULE-024: script、style 與註解以區塊原樣輸出（6.0：script / style 保留相對縮排）", () => {
   const style =
     "<div><style>\n  body {\n    padding-top: 50px;\n  }\n</style></div>";
@@ -36,7 +47,7 @@ describe("RULE-024: script、style 與註解以區塊原樣輸出（6.0：script
     expect(convert(html, BODYLESS)).toBe(expected);
   });
 
-  it.fails.each(["html", "vue"] as const)(
+  it.each(["html", "vue"] as const)(
     "RULE-024 F3 [6.0] parser=%s：style 只去掉共同縮排，保留相對縮排",
     (parser) => {
       expect(convert(style, { bodyLess: true, parser })).toBe(
@@ -45,14 +56,30 @@ describe("RULE-024: script、style 與註解以區塊原樣輸出（6.0：script
     },
   );
 
-  it.fails(
-    "RULE-024 F3 [6.0] script render 後的內容與原文的相對縮排相同",
-    () => {
-      const html = "<script>\n    if (a) {\n      go();\n    }\n</script>";
-      const rendered = renderPug(convert(html, BODYLESS));
-      expect(textOf(rendered).trim()).toBe("if (a) {\n  go();\n}");
+  it("RULE-024 F3 [6.0] script render 後的內容與原文的相對縮排相同", () => {
+    const html = "<script>\n    if (a) {\n      go();\n    }\n</script>";
+    const rendered = renderPug(convert(html, BODYLESS));
+    expect(textOf(rendered).trim()).toBe("if (a) {\n  go();\n}");
+  });
+
+  // 內容緊接在標籤後面時，第一行沒有縮排，共同縮排是空的：每一行照原文
+  it.each([
+    "<script>if (a) {\n    go();\n  }</script>",
+    "<script>\n\tif (a) {\n\t\tgo();\n\n\t}\n</script>",
+    "<style>\n    a { x: 1 }\n  b { y: 2 }\n</style>",
+  ])(
+    "RULE-024 F3 [6.0] render 後的內容只差在頭尾的空白行與共同縮排：%j",
+    (html) => {
+      for (const parser of ["html", "vue"] as const) {
+        const rendered = renderPug(convert(html, { bodyLess: true, parser }));
+        expect(dedent(textOf(rendered)), parser).toEqual(dedent(textOf(html)));
+      }
     },
   );
+
+  it("RULE-024 F3 [6.0] 只有空白的 script 輸出成沒有內容的標籤", () => {
+    expect(convert("<script> \n </script>", BODYLESS)).toBe("script\n");
+  });
 });
 
 describe("RULE-026: doctype 一律輸出成 HTML5", () => {

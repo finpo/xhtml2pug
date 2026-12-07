@@ -13,7 +13,7 @@
 // - 元素裡：只有「換行加上空白或 Tab」的文字一律丟掉（:179-184）
 // - 第一段文字沒有換行時接在標籤同一行、不 trim；有換行時寫成 `|` 行（:194-199）
 // - `|` 行：去掉頭尾的空白行，每行 trim（preserveWhitespace 時不 trim，:86-106）
-// - script / style：整段 trim 後每行去掉開頭的空白（:38-46）
+// - script / style：整段 trim 後每行去掉開頭的空白（:38-46）；F3 改成去掉共同縮排
 import type {
   Document,
   Element,
@@ -50,6 +50,8 @@ const normalizeNewlines = (value: string): string =>
 const ASCII_SPACE_EDGES = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
 const trimAscii = (value: string): string =>
   value.replace(ASCII_SPACE_EDGES, "");
+const trimAsciiEnd = (value: string): string =>
+  value.replace(/[\t\n\f\r ]+$/, "");
 
 /** `|` 行的內容：去掉頭尾的空白行，每行 trim（preserveWhitespace 時不 trim） */
 const pipeLines = (value: string, preserve: boolean): string[] => {
@@ -77,13 +79,41 @@ const preText = (value: string): NormalizedText => ({
   emptyLine: false,
 });
 
-const rawLines = (value: string): string[] =>
-  value === ""
-    ? []
-    : value
-        .trim()
-        .split("\n")
-        .map((line) => line.trimStart());
+const INDENT = /^[ \t]*/;
+
+/**
+ * script / style 的內容（F3，RULE-024 的 6.0 處置）：去掉頭尾的空白行與共同縮排，保留相對縮排。
+ * 5.3.7 每行去掉開頭的空白，巢狀的程式碼與 CSS 全部擠到同一層。
+ * 內容緊接在標籤後面時第一行沒有縮排，共同縮排是空的，每一行照原文（Pug 的區塊以最少的縮排為準）。
+ * 中間的空白行寫成空行。只有空白時沒有內容
+ */
+const rawLines = (value: string): string[] => {
+  const lines = value.split("\n");
+  let start = 0;
+  let end = lines.length;
+  while (start < end && trimAscii(lines[start] as string) === "") start++;
+  while (end > start && trimAscii(lines[end - 1] as string) === "") end--;
+  if (start === end) return [];
+  const content = lines.slice(start, end);
+  content[content.length - 1] = trimAsciiEnd(content.at(-1) as string);
+
+  let common: string | undefined;
+  for (const line of content) {
+    if (trimAscii(line) === "") continue;
+    const indent = (INDENT.exec(line) as RegExpExecArray)[0];
+    if (common === undefined) {
+      common = indent;
+      continue;
+    }
+    let same = 0;
+    while (same < common.length && common[same] === indent[same]) same++;
+    common = common.slice(0, same);
+  }
+  const width = (common as string).length;
+  return content.map((line) =>
+    trimAscii(line) === "" ? "" : line.slice(width),
+  );
+};
 
 const rawText = (node: RawText): NormalizedRawText => ({
   kind: "raw",

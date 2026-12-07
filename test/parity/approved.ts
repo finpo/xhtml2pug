@@ -41,6 +41,12 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
       NON_ASCII_JS_SPACE.test(html),
   },
   {
+    id: "F3",
+    description:
+      "RULE-024：script / style 只去掉頭尾的空白行與共同縮排，保留相對縮排；只有空白時沒有內容",
+    affects: ({ html }) => /<(script|style)[\s/>]/i.test(html),
+  },
+  {
     id: "F2",
     description:
       "#98：inline 內容之間的空白輸出成一個空白（`| ` 行、`|  x`、行尾空格）；block 元素開頭只有空白的同一行文字拿掉",
