@@ -97,7 +97,10 @@ test("dist 不從 hyntax 的進入點匯入", () => {
     ),
     "utf-8",
   );
-  const hyntaxImports = [...dist.matchAll(/\bfrom\s+"(hyntax[^"]*)"/g)]
+  const hyntaxImports = [
+    // from "…"、只為副作用的 import "…"、動態的 import("…")
+    ...dist.matchAll(/\b(?:from|import)\s*\(?\s*["'](hyntax[^"']*)["']/g),
+  ]
     .map((m) => m[1])
     .sort();
 
