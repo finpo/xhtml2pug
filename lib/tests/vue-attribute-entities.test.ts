@@ -65,6 +65,15 @@ test.each([
   expect(toPug(html)).toBe(expected);
 });
 
+test("位數很多的數字參照照規範解碼，不丟例外（#62）", () => {
+  // entities 6 遇到這種長度會溢位丟 RangeError。前導零不影響值；
+  // 超過 0x10FFFF 的換成 U+FFFD
+  const zeros = "0".repeat(320);
+  const html = `<p title="&#${zeros}65;&#x${zeros}41;&#${"9".repeat(40)};&#x${"F".repeat(300)}">x</p>`;
+
+  expect(toPug(html)).toBe(`p(title="AA��") x`);
+});
+
 test("directive 的值保留原樣，不解碼", () => {
   expect(toPug(`<p :title="a &amp;&amp; b" @click="x &lt; 1">x</p>`)).toBe(
     `p(:title="a &amp;&amp; b", @click="x &lt; 1") x`,
