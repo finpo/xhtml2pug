@@ -76,6 +76,13 @@ const encodeText = (text: string) =>
 // 輸出的 Pug render 時仍是插值。README 的 Escaping 一節已寫明由呼叫端在轉換前處理；
 // 改成預設跳脫會改變輸出，也會破壞刻意在 HTML 裡寫 Pug 插值當樣板的用法（#65）。
 // 要改的話：預設跳脫並提供關閉的選項（發 major），或加選項、預設不跳脫
+//
+// 只有空白、但有兩個以上換行的文字節點（元素之間的空行）會輸出成 | （換行越多行數越多），
+// 刻意保留（#81）：render 出的空白在瀏覽器裡合併成一個空白，對應原本元素之間的空白。inline
+// 元素之間（<b>a</b>\n\n<i>b</i>）這個空白會顯示，拿掉就變成「ab」；區塊元素之間本來就不顯示，
+// 留著不影響畫面。曾試過一律拿掉（#94），審查以 parse5 比對發現 inline 的情況顯示錯誤、
+// 區塊的情況畫面沒有差別，所以不改。要讓 Pug 輸出更乾淨，只能在確定不顯示的位置拿掉：預設樣式
+// 下區塊元素之間、head、table 結構裡；pre、textarea、listing 裡除外（區塊元素之間的換行也看得到）
 const compileText = (node: Text, options: CompileOptions) => {
   const resultText = node.value
     .split("\n")
