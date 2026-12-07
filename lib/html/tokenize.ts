@@ -1,5 +1,6 @@
-import { tokenize } from "hyntax";
+// 不從 hyntax 的進入點匯入，理由見 convert-ast.ts（#70）
 import type { Tokenizer } from "hyntax";
+import tokenize from "hyntax/lib/tokenize.js";
 
 type Token = Tokenizer.AnyToken;
 
