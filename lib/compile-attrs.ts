@@ -10,13 +10,45 @@ const LINE_SEPARATOR = 0x2028;
 const PARAGRAPH_SEPARATOR = 0x2029;
 const BYTE_ORDER_MARK = 0xfeff;
 
+/**
+ * 寫成 \uXXXX 的字元：看不見、或看起來跟一般空白一樣，原樣寫進 Pug 讀不出來（#72）。屬性值照
+ * HTML 規範解碼（#56、#64）後，&nbsp;、&#x200B; 這類 entity 都會變成這種字元。render 結果不變。
+ *
+ * 不跳脫 ZWJ / ZWNJ（U+200C、U+200D）：emoji 組合（👨‍👩‍👧）與波斯文、印度文字要用到，跳脫反而
+ * 難讀；全形空白（U+3000）在中文裡常見、看得出來，也不跳脫。只處理 BMP 的字元（逐個 UTF-16
+ * code unit 比對），emoji 旗幟用的 tag 字元等不受影響。
+ */
+const INVISIBLE_RANGES: Array<[number, number]> = [
+  [0x00, 0x08], // C0 控制字元（Tab、換行、CR 另外處理）
+  [0x0b, 0x0c],
+  [0x0e, 0x1f],
+  [0x7f, 0x9f], // DEL、C1 控制字元
+  [0xa0, 0xa0], // NBSP
+  [0xad, 0xad], // soft hyphen
+  [0x061c, 0x061c], // Arabic letter mark
+  [0x180e, 0x180e], // Mongolian vowel separator
+  [0x2000, 0x200b], // 各種寬度的空白、零寬空白
+  [0x200e, 0x200f], // LRM、RLM
+  [LINE_SEPARATOR, 0x202f], // 行 / 段落分隔字元、雙向文字的嵌入與覆寫、窄 NBSP
+  [0x205f, 0x2064], // 數學用空白、word joiner、看不見的運算子
+  [0x2066, 0x2069], // 雙向文字的隔離
+  [BYTE_ORDER_MARK, BYTE_ORDER_MARK],
+];
+
+const unicodeEscape = (code: number) =>
+  BACKSLASH + "u" + code.toString(16).padStart(4, "0");
+
 /** 引號字串裡不能照寫的字元 → 跳脫後的寫法（引號本身另外處理：只跳脫用來包字串的那一種） */
 const QUOTED_ESCAPES: Record<string, string> = {
   [BACKSLASH]: BACKSLASH + BACKSLASH,
   [CARRIAGE_RETURN]: BACKSLASH + "r",
-  [String.fromCharCode(LINE_SEPARATOR)]: BACKSLASH + "u2028",
-  [String.fromCharCode(PARAGRAPH_SEPARATOR)]: BACKSLASH + "u2029",
+  [String.fromCharCode(9)]: BACKSLASH + "t",
 };
+for (const [from, to] of INVISIBLE_RANGES) {
+  for (let code = from; code <= to; code++) {
+    QUOTED_ESCAPES[String.fromCharCode(code)] = unicodeEscape(code);
+  }
+}
 
 /**
  * 把字寫成 JS 字串：反斜線、用來包字串的那種引號都要跳脫，不然 JS 會把反斜線加字母的寫法吃掉，
