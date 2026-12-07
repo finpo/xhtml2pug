@@ -63,10 +63,10 @@
     "typescript": "^5.8.3"
   },
   "dependencies": {
-    "@vue/compiler-dom": "3.5.16",
-    "get-stdin": "^9.0.0",
-    "html-entities": "2.6.0",
-    "hyntax": "1.1.9",
-    "yargs": "^18.0.0"
+    "@vue/compiler-dom": "^3.5.47",
+    "get-stdin": "^10.0.0",
+    "html-entities": "^2.6.0",
+    "hyntax": "^1.1.9",
+    "yargs": "^18.2.0"
   }
 }
