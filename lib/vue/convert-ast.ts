@@ -35,67 +35,89 @@ const isInterpolation = (
   child: TemplateChildNode
 ): child is InterpolationNode => child.type === NodeTypes.INTERPOLATION;
 
-// 不用 vue 解碼好的 attr.value.content：結果會跟著 vue 內部的 entities 版本變。
-// entities 7（@vue/compiler-core 3.5.26 起）會把被打斷的舊式 entity 也解碼
-// （&notin&page=2 → ¬in&page=2），違反 HTML 規範（#56）。改從原始字串自己解碼。
-//
-// 用 entities 6 而不是：
-// - entities 8.1+：已修好，但只有 ESM，ts-jest 編成 CommonJS 的測試載入不了
-// - 已經在用的 html-entities：數字參照的邊界不符規範（&#x80= 不解碼、&#xD800 輸出孤立的代理字元）
-//
-// 自己解碼就要補上 vue 原本順便做的兩件事：
-// - 值從整個屬性的原始字串取：v-pre 元素上，寫在 v-pre 前面的 directive 被轉成一般屬性時，
-//   value.loc.source 不含外層引號，值本身的引號會被誤當成外層引號剝掉
-// - class 的空白照 vue（compiler-core 的 condense）併成一個再 trim，否則多行的 class 不會輸出成 .a.b
-//
-// 解碼用 ../entities 的 decodeAttributeValue（含 entities 6 溢位的防護，#62）。
-// unescapedAttributes（!=）時 Pug 原樣輸出，原始字串本來就對，不解碼（與 html parser 相同）：
-// 原本先解碼再原樣輸出，&amp;lt; 會變成 <，值與原 HTML 不同（#73）
-const attrValue = (attr: AttributeNode, decode: boolean) => {
-  const afterName = attr.loc.source.slice(attr.name.length);
-  const value = afterName
-    .slice(afterName.indexOf("=") + 1)
-    .replace(/^[ \t\n\f\r]+/, ""); // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
+// 屬性原始字串（名稱="值"）裡名稱後面的值：去掉 = 前後的 ASCII 空白與外層的雙引號或單引號；
+// 沒有 = 時是 undefined。從整個屬性的原始字串取：
+// - v-pre 元素上，寫在 v-pre 前面的 directive 被轉成一般屬性時，value.loc.source 不含外層引號，
+//   值本身的引號會被誤當成外層引號剝掉
+// - 一般屬性與 directive 共用：directive 原本只去掉外層的雙引號，單引號的值被包成字串
+//   （@click='go()' → @click="'go()'"，Vue 把它當成字串常數），= 前後有空白時屬性消失或值壞掉（#85）
+const rawValue = (source: string, name: string) => {
+  const rest = source.slice(name.length).replace(/^[ \t\n\f\r]+/, "");
+  if (!rest.startsWith("=")) return undefined;
+  const value = rest.slice(1).replace(/^[ \t\n\f\r]+/, ""); // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
   const quote = value[0];
   const quoted =
     value.length >= 2 &&
     (quote === '"' || quote === "'") &&
     value.endsWith(quote);
-  const raw = quoted ? value.slice(1, -1) : value;
-  const text = decode ? decodeAttributeValue(raw) : raw;
-  return attr.name === "class"
-    ? text.replace(/[ \t\n\f\r]+/g, " ").trim()
-    : text;
+  return quoted ? value.slice(1, -1) : value;
 };
+
+// 不用 vue 解碼好的 attr.value.content：結果會跟著 vue 內部的 entities 版本變。
+// entities 7（@vue/compiler-core 3.5.26 起）會把被打斷的舊式 entity 也解碼
+// （&notin&page=2 → ¬in&page=2），違反 HTML 規範（#56）。改從原始字串自己解碼，用 entities 6 而不是：
+// - entities 8.1+：已修好，但只有 ESM，ts-jest 編成 CommonJS 的測試載入不了
+// - 已經在用的 html-entities：數字參照的邊界不符規範（&#x80= 不解碼、&#xD800 輸出孤立的代理字元）
+//
+// 解碼用 ../entities 的 decodeAttributeValue（含 entities 6 溢位的防護，#62）：
+// - directive 的值也解碼：Pug render 時會再跳脫，Vue 解碼後才拿到原本的運算式；原本不解碼，
+//   :title="a &amp;&amp; b" 到了 Vue 變成 a &amp;&amp; b（#88）
+// - unescapedAttributes（!=）時 Pug 原樣輸出，原始字串本來就對，不解碼（與 html parser 相同）：
+//   原本先解碼再原樣輸出，&amp;lt; 會變成 <，值與原 HTML 不同（#73）
+// - class 的空白照 vue（compiler-core 的 condense）併成一個再 trim，否則多行的 class 不會輸出成 .a.b
+const attrValue = (name: string, source: string, decode: boolean) => {
+  const raw = rawValue(source, name);
+  if (raw === undefined) return undefined;
+  const text = decode ? decodeAttributeValue(raw) : raw;
+  return name === "class" ? text.replace(/[ \t\n\f\r]+/g, " ").trim() : text;
+};
+
+// 名稱用原始字串：v-pre 裡的 directive 被當成一般屬性時，attr.name 少了冒號
+// （v-bind:x → v-bindx），nameLoc.source 才對（#91）。directive 的 rawName 是原本的寫法
+// （:key、@click.stop、#item）；Vue 3.4 以後的 parser 一定會設，後備只是保險
+const attrName = (attr: AttributeNode | DirectiveNode) =>
+  isAttr(attr)
+    ? attr.nameLoc.source
+    : (attr.rawName ?? attr.loc.source.split(/[=\s]/)[0]);
 
 export const parseAttrs = (
   attrs: Array<AttributeNode | DirectiveNode>,
   decode: boolean
 ): Attr[] =>
   attrs.map((attr) => {
-    if (isAttr(attr)) {
-      return {
-        key: attr.name,
-        value: attr.value && attrValue(attr, decode),
-      };
-    }
-
-    const firstEqual = attr.loc.source.indexOf("=");
-    if (firstEqual === -1) {
-      return {
-        key: attr.loc.source,
-      };
-    }
-
-    const [key, value] = [
-      attr.loc.source.slice(0, firstEqual),
-      attr.loc.source.slice(firstEqual + 1),
-    ];
-    return {
-      key,
-      value: value.replace(/^"|"$/g, ""),
-    };
+    const key = attrName(attr);
+    return { key, value: attrValue(key, attr.loc.source, decode) };
   });
+
+// Vue 的 parser 遇到 v-pre 就進入 v-pre 模式，但不把它放進 props，元素節點上也沒有記錄：轉出的 Pug
+// 少了 v-pre，原本不會被 Vue 編譯的內容變成會執行（輸入不受信任時是樣板注入，#90）。
+//
+// 從開始標籤的原始字串找回來：props 只少了 v-pre，所以 props 之間的空隙只會有 HTML 空白、/ 與
+// v-pre 本身。Vue 讀 directive 名稱時遇到 . 或 : 就結束，v-pre.x、v-pre:arg 也是 v-pre。最後一段
+// 空隙到第一個 > 或 < 為止（開始標籤可能用 </ 結束，不能讀進後面的內容）。放回它在屬性之間的
+// 位置；修飾子、參數、值對 v-pre 沒有作用，只輸出 v-pre
+const V_PRE = /(?:^|[\s/])v-pre(?=[\s/>=.:]|$)/;
+
+const withVPre = (child: PlainElementNode, attrs: Attr[]): Attr[] => {
+  const source = child.loc.source;
+  const base = child.loc.start.offset;
+  let from = 1 + child.tag.length;
+  for (let i = 0; i <= child.props.length; i++) {
+    const prop = child.props[i];
+    let to: number;
+    if (prop) {
+      to = prop.loc.start.offset - base;
+    } else {
+      const end = source.slice(from).search(/[<>]/);
+      to = end === -1 ? source.length : from + end;
+    }
+    if (V_PRE.test(source.slice(from, to))) {
+      return [...attrs.slice(0, i), { key: "v-pre" }, ...attrs.slice(i)];
+    }
+    if (prop) from = prop.loc.end.offset - base;
+  }
+  return attrs;
+};
 
 export const parseText = (child: TextNode): Text => ({
   node: Node.Text,
@@ -112,7 +134,7 @@ export const parseTag = (
 ): Tag => ({
   node: Node.Tag,
   name: child.tag,
-  attrs: parseAttrs(child.props, decode),
+  attrs: withVPre(child, parseAttrs(child.props, decode)),
   children,
 });
 

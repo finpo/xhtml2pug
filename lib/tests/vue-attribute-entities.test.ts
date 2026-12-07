@@ -59,8 +59,9 @@ test.each([
 test.each([
   // v-pre 元素上，寫在 v-pre 前面的 directive 會被轉成一般屬性，
   // 它的 value.loc.source 不含外層引號，值本身的引號不能被當成外層引號剝掉
-  [`<div :a='"q"' v-pre>x</div>`, `div(:a='"q"') x`],
-  [`<div :a="'q'" v-pre>x</div>`, `div(:a="'q'") x`],
+  // v-pre 本身也要保留（#90）
+  [`<div :a='"q"' v-pre>x</div>`, `div(:a='"q"', v-pre) x`],
+  [`<div :a="'q'" v-pre>x</div>`, `div(:a="'q'", v-pre) x`],
   [`<div title = "a">x</div>`, `div(title="a") x`],
   [`<div title='"'>x</div>`, `div(title='"') x`],
 ])("屬性值的引號：%s", (html, expected) => {
@@ -76,9 +77,11 @@ test("位數很多的數字參照照規範解碼，不丟例外（#62）", () =>
   expect(toPug(html)).toBe(`p(title="AA��") x`);
 });
 
-test("directive 的值保留原樣，不解碼", () => {
+// directive 的值也照 HTML 規範解碼：Pug render 時會再跳脫，Vue 解碼後才拿到原本的運算式（#88）。
+// 原本不解碼，這個測試鎖住的是 #56 時「只改一般屬性」的範圍
+test("directive 的值照 HTML 規範解碼", () => {
   expect(toPug(`<p :title="a &amp;&amp; b" @click="x &lt; 1">x</p>`)).toBe(
-    `p(:title="a &amp;&amp; b", @click="x &lt; 1") x`,
+    `p(:title="a && b", @click="x < 1") x`,
   );
 });
 
