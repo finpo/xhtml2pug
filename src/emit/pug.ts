@@ -62,20 +62,16 @@ export function emitPug(doc: NormalizedDocument, options: EmitOptions): string {
       case "element": {
         const head = indent + emitTagHead(node, options, caseInsensitive);
         const first = node.children[0];
+        // 接在同一行的文字已經寫在標籤行，子節點從下一個開始（不複製陣列）
+        let start = 0;
         if (first?.kind === "text" && first.sameLine) {
           out.push(head + emitInlineText(first, options));
-          if (node.children.length > 1) {
-            stack.push({
-              nodes: node.children.slice(1),
-              index: 0,
-              level: level + 1,
-            });
-          }
+          start = 1;
         } else {
           out.push(head);
-          if (node.children.length > 0) {
-            stack.push({ nodes: node.children, index: 0, level: level + 1 });
-          }
+        }
+        if (node.children.length > start) {
+          stack.push({ nodes: node.children, index: start, level: level + 1 });
         }
         break;
       }

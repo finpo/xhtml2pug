@@ -48,17 +48,26 @@ export const VUE_PARSER_OPTIONS: Readonly<ParserOptions> = Object.freeze({
 });
 
 /** 屬性原始字串（名稱="值"）裡名稱後面的值：去掉 = 前後的 ASCII 空白與外層的引號；沒有 = 時是 undefined */
+const isAsciiSpace = (code: number): boolean =>
+  code === 0x20 ||
+  code === 0x09 ||
+  code === 0x0a ||
+  code === 0x0c ||
+  code === 0x0d;
+
 const rawValue = (source: string, name: string): string | undefined => {
-  const rest = source.slice(name.length).replace(/^[ \t\n\f\r]+/, "");
-  if (!rest.startsWith("=")) return undefined;
+  let i = name.length;
+  while (i < source.length && isAsciiSpace(source.charCodeAt(i))) i++;
+  if (source.charCodeAt(i) !== 0x3d) return undefined; // =
+  i++;
   // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
-  const value = rest.slice(1).replace(/^[ \t\n\f\r]+/, "");
-  const quote = value[0];
+  while (i < source.length && isAsciiSpace(source.charCodeAt(i))) i++;
+  const quote = source.charCodeAt(i);
   const quoted =
-    value.length >= 2 &&
-    (quote === '"' || quote === "'") &&
-    value.endsWith(quote);
-  return quoted ? value.slice(1, -1) : value;
+    source.length - i >= 2 &&
+    (quote === 0x22 || quote === 0x27) &&
+    source.charCodeAt(source.length - 1) === quote;
+  return quoted ? source.slice(i + 1, -1) : source.slice(i);
 };
 
 /**
@@ -113,7 +122,10 @@ const withVPre = (element: ElementNode, attrs: Attribute[]): Attribute[] => {
   // 開始標籤裡沒有 v-pre 這幾個字就不用逐段比對（大部分元素）
   const last = element.props[element.props.length - 1];
   const tagStart = 1 + element.tag.length;
-  const tagEnd = openTagEnd(source, last ? last.loc.end.offset - base : tagStart);
+  const tagEnd = openTagEnd(
+    source,
+    last ? last.loc.end.offset - base : tagStart,
+  );
   const vPre = source.indexOf("v-pre", tagStart);
   if (vPre === -1 || vPre >= tagEnd) return attrs;
 

@@ -255,16 +255,26 @@ const dedupe = (
   caseInsensitive: boolean,
 ): readonly Attribute[] => {
   if (attrs.length < 2) return attrs;
-  const seen = new Set<string>();
+  const keys = attrs.map((attr) =>
+    caseInsensitive ? asciiLower(attr.name) : attr.name,
+  );
+  // 屬性通常只有幾個：逐一比對比建 Set 快
+  const seenBefore =
+    keys.length <= 8
+      ? (i: number) => keys.indexOf(keys[i] as string) < i
+      : (() => {
+          const first = new Map<string, number>();
+          keys.forEach((key, i) => {
+            if (!first.has(key)) first.set(key, i);
+          });
+          return (i: number) => (first.get(keys[i] as string) as number) < i;
+        })();
   let out: Attribute[] | undefined;
   for (let i = 0; i < attrs.length; i++) {
-    const attr = attrs[i] as Attribute;
-    const key = caseInsensitive ? asciiLower(attr.name) : attr.name;
-    if (seen.has(key)) {
+    if (seenBefore(i)) {
       out ??= attrs.slice(0, i);
     } else {
-      seen.add(key);
-      out?.push(attr);
+      out?.push(attrs[i] as Attribute);
     }
   }
   return out ?? attrs;
