@@ -128,6 +128,36 @@ test("CLI 轉換失敗時結束碼為 1（#54）", () => {
   expect(result.stderr).toContain("missing end tag");
 });
 
+test("CLI 轉換失敗時只印一行錯誤訊息與位置（#61）", () => {
+  const result = cli(["--parser", "vue"], "<div><p></div>");
+
+  expect(result.stderr.trim()).toBe(
+    "xhtml2pug: Element is missing end tag. (line 1, column 6)",
+  );
+});
+
+test.each([["0"], ["abc"], ["-1"], ["1.5"]])(
+  "CLI --spaces=%s 不是正整數時報錯，不輸出結構錯誤的 Pug（#61）",
+  (spaces) => {
+    const result = cli([`--spaces=${spaces}`], html);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("--spaces must be a positive integer");
+    // 不是 RangeError 之類的 stack trace
+    expect(result.stderr).not.toMatch(/^\s+at /m);
+  },
+);
+
+test("CLI --spaces=4 照常輸出", () => {
+  const result = cli(["--bodyLess", "--spaces=4"], "<div><p>x</p></div>");
+
+  expect({ status: result.status, stdout: result.stdout.trim() }).toEqual({
+    status: 0,
+    stdout: "div\n    p x",
+  });
+});
+
 // .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
 test.each([
   ["bundler", "esnext", "mts"],
