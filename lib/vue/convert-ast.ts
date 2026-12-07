@@ -9,8 +9,8 @@ import type {
   TextNode,
 } from "@vue/compiler-dom";
 import { parse } from "@vue/compiler-dom";
-import { decodeHTMLAttribute } from "entities";
 
+import { decodeAttributeValue } from "../entities";
 import type { Attr, Comment, Nodes, Script, Style, Tag, Text } from "../models";
 import { Node } from "../models";
 
@@ -48,23 +48,7 @@ const isInterpolation = (
 //   value.loc.source 不含外層引號，值本身的引號會被誤當成外層引號剝掉
 // - class 的空白照 vue（compiler-core 的 condense）併成一個再 trim，否則多行的 class 不會輸出成 .a.b
 //
-// entities 6 遇到位數很多的數字參照會溢位丟 RangeError（#62），解碼前先縮短位數，值不變：
-// 去掉前導零；剩下超過 8 位一定大於 0x10FFFF，照規範本來就解成 U+FFFD，直接換成 FFFD。
-// 只動數字本身，後面接的字（; 或其他）不變，解碼的判斷因此相同。
-//
-// 不能只 catch 掉例外：entities 6 的 decode 共用一個模組層級的 decoder，throw 之後殘留的
-// 內容會接在同一個 process 下一次解碼結果的前面（一次失敗的轉換會漏進下一次無關的轉換）。
-// 之後任何新的 decodeHTML / decodeHTMLAttribute 呼叫點都要先套這個防護（例如 #64）
-const shortenNumericRefs = (value: string) =>
-  value.replace(
-    /&#(?:([xX])([0-9a-fA-F]+)|([0-9]+))/g,
-    (_, x: string | undefined, hex: string | undefined, dec: string | undefined) => {
-      const digits = (hex ?? dec ?? "").replace(/^0+(?=.)/, "");
-      if (digits.length <= 8) return `&#${x ?? ""}${digits}`;
-      return x ? `&#${x}FFFD` : "&#65533";
-    }
-  );
-
+// 解碼用 ../entities 的 decodeAttributeValue（含 entities 6 溢位的防護，#62）
 const decodeAttrValue = (attr: AttributeNode) => {
   const afterName = attr.loc.source.slice(attr.name.length);
   const value = afterName
@@ -75,9 +59,7 @@ const decodeAttrValue = (attr: AttributeNode) => {
     value.length >= 2 &&
     (quote === '"' || quote === "'") &&
     value.endsWith(quote);
-  const decoded = decodeHTMLAttribute(
-    shortenNumericRefs(quoted ? value.slice(1, -1) : value)
-  );
+  const decoded = decodeAttributeValue(quoted ? value.slice(1, -1) : value);
   return attr.name === "class"
     ? decoded.replace(/[ \t\n\f\r]+/g, " ").trim()
     : decoded;
