@@ -103,21 +103,27 @@ export { pug };
     const file = `${moduleResolution}.${ext}`;
     fs.writeFileSync(path.join(workDir, file), source);
 
-    const result = spawnSync(
-      process.execPath,
-      [
-        tsc,
-        "--noEmit",
-        "--strict",
-        "--skipLibCheck",
-        "--module",
-        module,
-        "--moduleResolution",
-        moduleResolution,
-        file,
-      ],
-      { cwd: workDir, encoding: "utf-8" },
+    // 不開 skipLibCheck：dist/types.d.ts 本身有錯（例如留下找不到的名稱）也要抓到。
+    // types 清空，不自動載入 repo node_modules/@types 裡跟這裡無關的型別
+    const config = `${moduleResolution}-${ext}.tsconfig.json`;
+    fs.writeFileSync(
+      path.join(workDir, config),
+      JSON.stringify({
+        compilerOptions: {
+          noEmit: true,
+          strict: true,
+          types: [],
+          module,
+          moduleResolution,
+        },
+        files: [file],
+      }),
     );
+
+    const result = spawnSync(process.execPath, [tsc, "-p", config], {
+      cwd: workDir,
+      encoding: "utf-8",
+    });
 
     // 結束碼與 stderr 都要看：tsc 沒跑起來時只寫 stderr，只看 stdout 會誤判通過
     expect({
