@@ -180,12 +180,9 @@ describe("F8（SEC-012）：unescapedAttributes 的 `!=` 也把 `<`、`>` 寫成
     expect(reference(html, options)).toBe('p(title!="a<b>c")\n');
   });
 
-  it.fails(
-    "SEC-012 F8 [6.0] `<`、`>` 寫成 `&lt;`、`&gt;`，render 後屬性值不變",
-    () => {
-      const pug = convert(html, options);
-      expect(pug).toBe('p(title!="a&lt;b&gt;c")\n');
-      expect(renderedElements(pug)).toEqual(elementsOf(html));
-    },
-  );
+  it("SEC-012 F8 [6.0] `<`、`>` 寫成 `&lt;`、`&gt;`，render 後屬性值不變", () => {
+    const pug = convert(html, options);
+    expect(pug).toBe('p(title!="a&lt;b&gt;c")\n');
+    expect(renderedElements(pug)).toEqual(elementsOf(html));
+  });
 });

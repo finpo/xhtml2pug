@@ -96,6 +96,23 @@ const toTemplateString = (value: string): string => {
   return "`" + out.split("${").join(BACKSLASH + "${") + "`";
 };
 
+const UNESCAPED_SPECIAL = /["<>]/g;
+const UNESCAPED_ENTITY: Readonly<Record<string, string>> = {
+  '"': "&quot;",
+  "<": "&lt;",
+  ">": "&gt;",
+};
+
+/**
+ * `!=` 的值 Pug 不跳脫、原樣放進 `"…"`：
+ * - 雙引號會把屬性提早結束，寫成 `&quot;`（5.3.7 就有）
+ * - `<`、`>` 寫成 `&lt;`、`&gt;`（F8，SEC-012）：原樣留在屬性值裡，輸出的 HTML 被其他工具重新
+ *   序列化或放進不同的上下文時可能變成標籤（mXSS）。瀏覽器解碼後屬性值與原文相同
+ * `&` 不動：unescapedAttributes 時屬性值不解碼，原文的 entity 照原樣留著
+ */
+const escapeUnescapedValue = (value: string): string =>
+  value.replace(UNESCAPED_SPECIAL, (c) => UNESCAPED_ENTITY[c] as string);
+
 /**
  * 屬性值寫成能還原原值的 JS 字串字面值（RULE-001）：引號選擇、跳脫、NBSP、含換行時用模板字串
  * （`${` 前面補反斜線）；unescapedAttributes 時用 `!=`，並把 `<`、`>` 寫成 `&lt;`、`&gt;`（F8，SEC-012）。
@@ -105,10 +122,7 @@ export function emitAttributeValue(
   value: string,
   options: EmitOptions,
 ): string {
-  // `!=` 的值 Pug 不跳脫、直接放進 `"…"`：值裡的雙引號會把屬性提早結束
-  const v = options.unescapedAttributes
-    ? value.split('"').join("&quot;")
-    : value;
+  const v = options.unescapedAttributes ? escapeUnescapedValue(value) : value;
   if (v.includes("\n")) return toTemplateString(v);
   if (options.doubleQuotes && !v.includes('"')) return toQuotedString(v, '"');
   return toQuotedString(v, "'");

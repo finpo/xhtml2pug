@@ -107,6 +107,15 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
       options["parser"] !== "vue" && hasF7Slash(html),
   },
   {
+    id: "F8",
+    description:
+      "SEC-012：unescapedAttributes 的 `!=` 也把 `<`、`>` 寫成 `&lt;`、`&gt;`（瀏覽器與 Vue 解碼後屬性值相同）",
+    normalize: (output, { options }) =>
+      options["unescapedAttributes"] === true
+        ? output.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
+        : output,
+  },
+  {
     id: "F2",
     description:
       "#98：inline 內容之間的空白輸出成一個空白（`| ` 行、`|  x`、行尾空格）；block 元素開頭只有空白的同一行文字拿掉",
@@ -130,9 +139,12 @@ export function classifyDifference(parityCase: ParityCase): string | undefined {
   const applied: string[] = [];
   for (const d of APPROVED_DIFFERENCES) {
     if (!d.normalize) continue;
-    expected = d.normalize(expected, parityCase);
-    actual = d.normalize(actual, parityCase);
-    applied.push(d.id);
+    const nextExpected = d.normalize(expected, parityCase);
+    const nextActual = d.normalize(actual, parityCase);
+    // 只記錄真的抹平了某一邊的項目
+    if (nextExpected !== expected || nextActual !== actual) applied.push(d.id);
+    expected = nextExpected;
+    actual = nextActual;
     if (expected === actual) return applied.join("+");
   }
   return undefined;
