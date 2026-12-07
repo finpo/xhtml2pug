@@ -137,3 +137,6 @@ dist
 .svelte-kit
 
 # End of https://www.toptal.com/developers/gitignore/api/node
+
+# JetBrains IDE 的個人專案檔
+.idea/
