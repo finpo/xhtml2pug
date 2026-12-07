@@ -1,0 +1,11 @@
+# pnpm 設定（這個 repo 不是 monorepo，沒有 packages 欄位）。
+
+# 依賴的 build script 預設不跑；沒列在這裡的會讓 install 失敗（strictDepBuilds）。
+# 下面幾個都是用 optional dependencies 提供預先編好的 binary，build script 只是
+# 找不到 binary 時的備援，不跑也能 build，所以明確設成不跑。
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  lmdb: false
+  msgpackr-extract: false
+  unrs-resolver: false
