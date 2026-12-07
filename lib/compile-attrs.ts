@@ -236,12 +236,21 @@ const wrapInQuotes = (
   return toQuotedString(value, `'`);
 };
 
+/**
+ * 沒有值的 class / style 寫成空字串（#95）：照布林屬性寫成 div(class) 的話，Pug 對這兩個屬性的
+ * 特別處理會 render 成 class="true"（元素多了一個叫 true 的 class）。空字串時 Pug 省略它們，
+ * class 清單與樣式都是空的，與瀏覽器解析 <div class> 的結果相同。Pug 只特別處理小寫的名稱
+ */
+const VALUE_REQUIRED = ["class", "style"];
+
 export const compileAttrs = (attrs: Attr[], options: CompileOptions) =>
   dedupeAttrs(attrs, options.parser)
     .map(({ key, value }) => {
       const name = compileAttrName(key, options.attrSep);
       if (name === null) return null;
-      return [name, wrapInQuotes(value, options)]
+      const v =
+        value === undefined && VALUE_REQUIRED.includes(key) ? "" : value;
+      return [name, wrapInQuotes(v, options)]
         .filter((str) => str != null)
         .join(`${options.unescapedAttributes ? "!=" : "="}`);
     })
