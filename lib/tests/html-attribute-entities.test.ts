@@ -16,7 +16,8 @@ type Options = Partial<PublicOptions>;
 const toPug = (html: string, options: Options = {}) =>
   convert(html, { bodyLess: true, ...options }).trimEnd();
 
-// render 後的屬性值，照 HTML 規範解碼後要與原本的相同
+// render 後的屬性值，照 HTML 規範解碼後要與原本的相同。這裡的輸入都很短，
+// 直接用 decodeHTMLAttribute 當判斷基準不會碰到 entities 6 的溢位（#62）
 const attrValue = (html: string, name: string) => {
   const match = html.match(new RegExp(`${name}="([^"]*)"`));
   if (!match) throw new Error(`找不到 ${name}：${html}`);
@@ -33,6 +34,15 @@ test.each([
   [`<a href='?a=1&amp;b=2'>x</a>`, `a(href="?a=1&b=2") x`],
   [`<a href=?a=1&amp;b=2>x</a>`, `a(href="?a=1&b=2") x`],
   [`<input disabled>`, `input(disabled)`],
+  // 解碼後才判斷能不能寫成 .class / #id 簡寫
+  [`<p class="a&#32;b">x</p>`, `p.a.b x`],
+  [`<p id="&#97;">x</p>`, `p#a x`],
+  // 解碼出的 #{ 仍是字串內容，不會變成插值
+  [`<p id="&#35;{x}">x</p>`, `p(id="#{x}") x`],
+  // 解碼出換行時寫成多行的值
+  [`<p title="a&#10;b">x</p>`, "p(title=`a\nb`) x"],
+  // script / style 的屬性同樣解碼（只有內容是 raw text）
+  [`<script src="?a=1&amp;b=2"></script>`, `script(src="?a=1&b=2")`],
 ])("解碼：%s", (html, expected) => {
   expect(toPug(html)).toBe(expected);
 });
