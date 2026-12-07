@@ -111,7 +111,7 @@ const compileTag = (node: Tag, options: CompileOptions) => {
   const { attrs, className, id } = formatAttrsForTag(node.attrs, options);
   const name = compileTagName(node.name);
 
-  let tag = "";
+  let tag: string;
   if (options.classesAtEnd) {
     tag = [
       getIndent(options),
@@ -215,16 +215,17 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
           return acc.concat(compileScript(node, newOptions));
         case Node.Style:
           return acc.concat(compileStyle(node, newOptions));
-        case Node.Text:
+        case Node.Text: {
           // 避免多出一行空值(a元素和strong元素中間多一行)
           // example:
           // <p>Hey there, <a href="#">html2jade</a> <strong>is awesome</strong></p>
-          // p Hey there, 
+          // p Hey there,
           //  a(href='#') html2jade
           //
           //  strong is awesome
           const text = compileText(node, newOptions);
           return text ? acc.concat(text) : acc;
+        }
         case Node.Comment:
           return acc.concat(compileComment(node, newOptions));
         case Node.Tag:

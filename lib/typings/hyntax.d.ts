@@ -1,4 +1,3 @@
-/* eslint-disable import/no-duplicates */
 declare module "hyntax/lib/tokenize" {
   import { tokenize } from "hyntax";
 

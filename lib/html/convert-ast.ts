@@ -72,7 +72,9 @@ const parseTag = (child: TagNode, children: Array<Tag | Text>): Tag => ({
   children,
 });
 
-export function convertHtmlAst(ast: any): Nodes[] {
+// 不用 import AST = TreeConstructor.AST 的別名：Parcel 產生 dist/types.d.ts 時會把
+// export 函式用到的別名留在型別檔裡，使用端會找不到 TreeConstructor
+export function convertHtmlAst(ast: TreeConstructor.AST): Nodes[] {
   const deepConvert = (children: AnyNode[]): Nodes[] =>
     children.reduce<Nodes[]>((acc, child) => {
       if (isText(child)) {
