@@ -328,7 +328,7 @@ describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別�
     ).toEqual([]);
   });
 
-  it.fails("RULE-038 [6.0] 發佈內容包含 LICENSE（C-12，Phase 4 補上）", () => {
+  it("RULE-038 [6.0] 發佈內容包含 LICENSE（C-12）", () => {
     expect(existsSync(fromRoot("LICENSE"))).toBe(true);
   });
 

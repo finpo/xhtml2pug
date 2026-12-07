@@ -45,7 +45,8 @@ const normalizeNewlines = (value: string): string =>
 
 /**
  * 只去 ASCII 空白（HTML 的空白：TAB、LF、FF、CR、SPACE）。NBSP 這類字元是內容（#99，F1）：
- * 5.3.7 用 String#trim，只有 NBSP 的文字節點整個消失（`<b>a</b>&nbsp;<i>b</i>` 顯示成 ab）
+ * 5.3.7 用 String#trim，兩個元素之間只有 NBSP 字元（不是 `&nbsp;` 這個參照，文字的參照不解碼）的
+ * 文字節點整個消失，顯示成 ab
  */
 const ASCII_SPACE_EDGES = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
 const trimAscii = (value: string): string =>
