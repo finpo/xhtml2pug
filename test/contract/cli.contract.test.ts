@@ -95,7 +95,7 @@ describe("RULE-009: CLI 縮排單位與 --spaces 必須是正整數", () => {
     );
   });
 
-  it.fails("RULE-009 [6.0] --spaces=4 每層 4 個空白", async () => {
+  it("RULE-009 [6.0] --spaces=4 每層 4 個空白", async () => {
     expect(await runCli(["--bodyLess", "--spaces=4"], html)).toEqual({
       code: 0,
       stdout: "div\n    p x\n\n",
@@ -103,7 +103,7 @@ describe("RULE-009: CLI 縮排單位與 --spaces 必須是正整數", () => {
     });
   });
 
-  it.fails.each(["0", "-1", "1.5", "abc", ""])(
+  it.each(["0", "-1", "1.5", "abc", ""])(
     "RULE-009 [6.0] --spaces=%j 時 exit 1，stdout 沒有輸出",
     async (spaces) => {
       const result = await runCli([`--spaces=${spaces}`], html);
@@ -113,14 +113,14 @@ describe("RULE-009: CLI 縮排單位與 --spaces 必須是正整數", () => {
     },
   );
 
-  it.fails("RULE-009 [6.0] --spaces=0 的訊息與 5.3.7 相同", async () => {
+  it("RULE-009 [6.0] --spaces=0 的訊息與 5.3.7 相同", async () => {
     const result = await runCli(["--spaces=0"], html);
     expect(result.stderr).toContain(
       "--spaces must be a positive integer (got 0)",
     );
   });
 
-  it.fails("RULE-009 [6.0] 用 --tabs 時不檢查 --spaces", async () => {
+  it("RULE-009 [6.0] 用 --tabs 時不檢查 --spaces", async () => {
     expect(await runCli(["-b", "--tabs", "--spaces=0"], html)).toEqual({
       code: 0,
       stdout: "div\n\tp x\n\n",
@@ -128,15 +128,12 @@ describe("RULE-009: CLI 縮排單位與 --spaces 必須是正整數", () => {
     });
   });
 
-  it.fails(
-    "RULE-009 SEC-011 [6.0] --spaces 太大時是一般的錯誤、exit 1（上限值在 Phase 3 決定）",
-    async () => {
-      const result = await runCli(["--spaces=1000000000"], html);
-      expect(result.code).toBe(1);
-      expect(result.stdout).toBe("");
-      expect(result.stderr.trim().split("\n").at(-1)).toMatch(/^xhtml2pug: /);
-    },
-  );
+  it("RULE-009 SEC-011 [6.0] --spaces 太大時是一般的錯誤、exit 1（上限值在 Phase 3 決定）", async () => {
+    const result = await runCli(["--spaces=1000000000"], html);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr.trim().split("\n").at(-1)).toMatch(/^xhtml2pug: /);
+  });
 });
 
 describe("RULE-013: CLI 沒有輸入時顯示說明", () => {
@@ -147,16 +144,13 @@ describe("RULE-013: CLI 沒有輸入時顯示說明", () => {
     expect(result.stderr).toContain("--bodyLess");
   });
 
-  it.fails(
-    "RULE-013 [6.0] stdin 是空字串：說明印到 stderr、exit 0、不轉換",
-    async () => {
-      expect(await runCli([], "")).toEqual({
-        code: 0,
-        stdout: "",
-        stderr: HELP_TEXT,
-      });
-    },
-  );
+  it("RULE-013 [6.0] stdin 是空字串：說明印到 stderr、exit 0、不轉換", async () => {
+    expect(await runCli([], "")).toEqual({
+      code: 0,
+      stdout: "",
+      stderr: HELP_TEXT,
+    });
+  });
 });
 
 describe("RULE-019: CLI 轉換失敗的回報方式與結束碼", () => {
@@ -171,7 +165,7 @@ describe("RULE-019: CLI 轉換失敗的回報方式與結束碼", () => {
     expect(runReferenceCli(["--parser", "vue"], html)).toEqual(expected);
   });
 
-  it.fails("RULE-019 CP1-3 [6.0] 同上；不印 stack", async () => {
+  it("RULE-019 CP1-3 [6.0] 同上；不印 stack", async () => {
     const result = await runCli(["--parser", "vue"], html);
     expect(result).toEqual(expected);
     expect(result.stderr).not.toMatch(/\n\s+at /);
@@ -191,7 +185,7 @@ describe("RULE-020: CLI 預設的引號與分隔符和函式庫相反", () => {
     );
   });
 
-  it.fails("RULE-020 [6.0] 同上", async () => {
+  it("RULE-020 [6.0] 同上", async () => {
     expect(await runCli(["-b"], html)).toEqual({
       code: 0,
       stdout: "a(href='x' title='y') go\n\n",
@@ -221,7 +215,7 @@ describe("Checkpoint 1：CLI 嚴格解析、說明與版號", () => {
     }
   });
 
-  it.fails.each(strictCases)(
+  it.each(strictCases)(
     "CP1-1 [6.0] %s：exit 1，印說明與錯誤，stdout 沒有輸出",
     async (_name, args) => {
       const result = await runCli(args, html);
@@ -232,7 +226,7 @@ describe("Checkpoint 1：CLI 嚴格解析、說明與版號", () => {
     },
   );
 
-  it.fails("CP1-1 [6.0] --no-encode 保留", async () => {
+  it("CP1-1 [6.0] --no-encode 保留", async () => {
     expect(await runCli(["-b", "--no-encode"], html)).toEqual({
       code: 0,
       stdout: "p a & b\n\n",
@@ -240,7 +234,7 @@ describe("Checkpoint 1：CLI 嚴格解析、說明與版號", () => {
     });
   });
 
-  it.fails("CP1-1 [6.0] --help 印說明到 stdout、exit 0", async () => {
+  it("CP1-1 [6.0] --help 印說明到 stdout、exit 0", async () => {
     expect(await runCli(["--help"], html)).toEqual({
       code: 0,
       stdout: HELP_TEXT,
@@ -248,17 +242,14 @@ describe("Checkpoint 1：CLI 嚴格解析、說明與版號", () => {
     });
   });
 
-  it.fails(
-    "CP1-1 [6.0] --version 印自己 package.json 的版號、exit 0",
-    async () => {
-      const { version } = JSON.parse(
-        readFileSync(fromRoot("package.json"), "utf8"),
-      ) as { version: string };
-      expect(await runCli(["--version"], html)).toEqual({
-        code: 0,
-        stdout: `${version}\n`,
-        stderr: "",
-      });
-    },
-  );
+  it("CP1-1 [6.0] --version 印自己 package.json 的版號、exit 0", async () => {
+    const { version } = JSON.parse(
+      readFileSync(fromRoot("package.json"), "utf8"),
+    ) as { version: string };
+    expect(await runCli(["--version"], html)).toEqual({
+      code: 0,
+      stdout: `${version}\n`,
+      stderr: "",
+    });
+  });
 });

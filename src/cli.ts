@@ -12,7 +12,12 @@
 // - 預設 attrComma、doubleQuotes 都是 false，與函式庫相反（RULE-020）。
 // 只有這個檔案可以匯入 `node:` 模組。
 
-import { notImplemented } from "./errors.ts";
+import { createRequire } from "node:module";
+import { parseArgs } from "node:util";
+
+import { ConvertError } from "./errors.ts";
+import { convert } from "./index.ts";
+import type { Options, ParserName } from "./options.ts";
 
 /** CLI 的輸入輸出；測試時注入假的實作 */
 export interface CliIO {
@@ -78,12 +83,107 @@ Examples:
 `;
 
 /**
+ * --spaces 的上限（SEC-011）：5.3.7 沒有上限，-s 1000000000 在 try 外面丟 RangeError，印出原始碼
+ * 片段與 stack。實際的縮排不會超過幾個空白，32 已經很寬鬆
+ */
+export const MAX_SPACES = 32;
+
+const NEGATED_META_FLAG = /^--no-(help|version)(=|$)/;
+
+class UsageError extends Error {}
+
+const usage = (message: string): never => {
+  throw new UsageError(message);
+};
+
+/** 一行錯誤訊息：有位置時加上行與列；不印 stack 或路徑（RULE-019、Checkpoint 1 第 3 項） */
+const errorLine = (error: unknown): string => {
+  if (error instanceof ConvertError) {
+    const { line, column } = error.loc.start;
+    return `xhtml2pug: ${error.message} (line ${line}, column ${column})\n`;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return `xhtml2pug: ${message}\n`;
+};
+
+/** 自己的 package.json 的版號（src/cli.ts 與 dist/cli.js 都在套件根目錄的下一層） */
+const ownVersion = (): string =>
+  (createRequire(import.meta.url)("../package.json") as { version: string })
+    .version;
+
+/** 縮排單位：--tabs 優先，有它時不檢查 --spaces（RULE-009） */
+const indentSymbol = (tabs: boolean, spaces: string): string => {
+  if (tabs) return "\t";
+  const count = Number(spaces);
+  if (spaces.trim() === "" || !Number.isInteger(count) || count <= 0) {
+    usage(`--spaces must be a positive integer (got ${spaces})`);
+  }
+  if (count > MAX_SPACES) {
+    usage(`--spaces must be at most ${MAX_SPACES} (got ${spaces})`);
+  }
+  return " ".repeat(count);
+};
+
+/**
  * 執行一次 CLI，回傳結束碼（0 或 1）。不直接碰 process，方便測試。
  */
 export async function run(argv: readonly string[], io: CliIO): Promise<number> {
-  return notImplemented(
-    `cli.run(${argv.length} args, stdin=${typeof io.readStdin})`,
-  );
+  let options: Options;
+  try {
+    const negated = argv.find((arg) => NEGATED_META_FLAG.test(arg));
+    if (negated !== undefined) usage(`Unknown option '${negated}'`);
+    const { values } = parseArgs({
+      args: [...argv],
+      options: CLI_OPTIONS,
+      strict: true,
+      allowNegative: true,
+      allowPositionals: false,
+    });
+    // --help / --version 在讀 stdin 之前處理（#53）
+    if (values.help) {
+      io.stdout(HELP_TEXT);
+      return 0;
+    }
+    if (values.version) {
+      io.stdout(`${ownVersion()}\n`);
+      return 0;
+    }
+    if (values.parser !== "html" && values.parser !== "vue") {
+      usage(`--parser must be "html" or "vue" (got ${values.parser})`);
+    }
+    options = {
+      bodyLess: values.bodyLess,
+      attrComma: values.attrComma,
+      encode: values.encode,
+      doubleQuotes: values.doubleQuotes,
+      inlineCSS: values.inlineCSS,
+      classesAtEnd: values.classesAtEnd,
+      parser: values.parser as ParserName,
+      preserveWhitespace: values.preserveWhitespace,
+      unescapedAttributes: values.unescapedAttributes,
+      escapeInterpolation: values.escapeInterpolation,
+      symbol: indentSymbol(values.tabs, values.spaces),
+    };
+  } catch (error) {
+    // 旗標錯誤：說明加一行錯誤（parseArgs 的錯誤也在這裡，例如未知旗標、位置參數）
+    io.stderr(`${HELP_TEXT}\n${errorLine(error)}`);
+    return 1;
+  }
+
+  const input = await io.readStdin();
+  if (input === "") {
+    // 沒有輸入（包括 stdin 是終端機）：印說明、不轉換（RULE-013）
+    io.stderr(HELP_TEXT);
+    return 0;
+  }
+  try {
+    // 與 5.3.7 的 console.log 相同：Pug 原始碼後面再加一個換行
+    io.stdout(`${convert(input, options)}\n`);
+    return 0;
+  } catch (error) {
+    io.stderr(errorLine(error));
+    return 1;
+  }
 }
 
 /** bin/xhtml2pug.js 的進入點：把 process 接到 run() */
