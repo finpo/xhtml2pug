@@ -1,4 +1,10 @@
-import { tokenize, constructTree, TreeConstructor } from "hyntax";
+// 只匯入用得到的兩個檔案，不從 hyntax 的進入點匯入：進入點會一併載入用 Node stream
+// 的 stream-tokenizer，瀏覽器（Vite 等）裡一載入就丟錯（#70）。要寫 .js：dist 是 ESM，
+// Node 的 ESM 匯入子路徑必須寫副檔名（5.3.2 就是因此改成從進入點匯入）。
+// 進入點只拿型別（import type 在 build 後會消失）
+import type { TreeConstructor } from "hyntax";
+import constructTree from "hyntax/lib/construct-tree.js";
+import tokenize from "hyntax/lib/tokenize.js";
 
 import {
   Comment,
@@ -10,14 +16,15 @@ import {
   Tag,
   Text,
 } from "../models";
-import AnyNode = TreeConstructor.AnyNode;
-import CommentNode = TreeConstructor.CommentNode;
-import DoctypeNode = TreeConstructor.DoctypeNode;
-import ScriptNode = TreeConstructor.ScriptNode;
-import StyleNode = TreeConstructor.StyleNode;
-import TagAttribute = TreeConstructor.TagAttribute;
-import TagNode = TreeConstructor.TagNode;
-import TextNode = TreeConstructor.TextNode;
+
+type AnyNode = TreeConstructor.AnyNode;
+type CommentNode = TreeConstructor.CommentNode;
+type DoctypeNode = TreeConstructor.DoctypeNode;
+type ScriptNode = TreeConstructor.ScriptNode;
+type StyleNode = TreeConstructor.StyleNode;
+type TagAttribute = TreeConstructor.TagAttribute;
+type TagNode = TreeConstructor.TagNode;
+type TextNode = TreeConstructor.TextNode;
 
 const isTag = (child: AnyNode): child is TagNode => child.nodeType === "tag";
 const isDoctype = (child: AnyNode): child is DoctypeNode =>

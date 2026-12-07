@@ -83,6 +83,45 @@ console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
   expect(node(["-e", script])).toBe(expected);
 });
 
+// 瀏覽器裡沒有 Node 的 stream（Vite 換成空模組），hyntax 的進入點會一併載入
+// 用 stream 的模組，套件一載入就壞（#70）
+test("dist 不從 hyntax 的進入點匯入", () => {
+  const dist = fs.readFileSync(
+    path.join(workDir, "node_modules", "@finpo", "xhtml2pug", "dist", "main.js"),
+    "utf-8",
+  );
+  const hyntaxImports = [...dist.matchAll(/\bfrom\s+"(hyntax[^"]*)"/g)]
+    .map((m) => m[1])
+    .sort();
+
+  expect(hyntaxImports).toEqual([
+    "hyntax/lib/construct-tree.js",
+    "hyntax/lib/tokenize.js",
+  ]);
+});
+
+test("拿不到 Node 的 stream 時（瀏覽器的情況）也能載入並轉換", () => {
+  // 預先載入：任何模組 require("stream") 都丟錯，模擬瀏覽器裡沒有 stream
+  const blocker = path.join(workDir, "block-stream.cjs");
+  fs.writeFileSync(
+    blocker,
+    `const Module = require("module");
+const load = Module._load;
+Module._load = function (request, ...rest) {
+  if (request === "stream" || request === "node:stream") {
+    throw new Error("stream is not available");
+  }
+  return load.call(this, request, ...rest);
+};`,
+  );
+  const script = `import { convert } from "@finpo/xhtml2pug";
+console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
+
+  expect(
+    node(["--require", blocker, "--input-type=module", "-e", script]),
+  ).toBe(expected);
+});
+
 const bin = path.join(
   "node_modules",
   "@finpo",
