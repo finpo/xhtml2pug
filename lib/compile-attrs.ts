@@ -19,7 +19,9 @@ const CARRIAGE_RETURN = String.fromCharCode(13);
  * 文字要用到；全形空白（U+3000）在中日文裡常見、看得出來；Hangul filler、CGJ 是文字的一部分。
  * 只處理 BMP 的字元（逐個 UTF-16 code unit 比對），emoji 旗幟用的 tag 字元等不受影響。
  */
-export const INVISIBLE_RANGES: Array<[number, number]> = [
+export const INVISIBLE_RANGES: ReadonlyArray<
+  readonly [number, number]
+> = [
   [0x00, 0x08], // C0 控制字元（Tab、換行、CR 另外處理）
   [0x0b, 0x0c],
   [0x0e, 0x1f],
