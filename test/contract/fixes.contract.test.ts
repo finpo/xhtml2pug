@@ -37,7 +37,7 @@ describe("F4：結束標籤與標籤名稱照瀏覽器規則（M1、SEC-003、SE
     );
   });
 
-  it.fails.each(elements)(
+  it.each(elements)(
     "M1 F4 [6.0] `</ %s>` 不結束元素，結構與瀏覽器相同",
     (tag) => {
       const html = `<${tag}>a</ ${tag}><p>b</p></${tag}><i>c</i>`;
@@ -52,7 +52,7 @@ describe("F4：結束標籤與標籤名稱照瀏覽器規則（M1、SEC-003、SE
     expect(reference(html, BODYLESS)).toBe("script.\n  a\np b\n");
   });
 
-  it.fails.each(["script", "style", "textarea", "title"])(
+  it.each(["script", "style", "textarea", "title"])(
     "SEC-003 F4 [6.0] `</%s` 後面接 NBSP 不是結束標籤（只認 ASCII 空白）",
     (tag) => {
       const html = `<${tag}>a</${tag} ><p>b</p></${tag}><i>c</i>`;
@@ -66,7 +66,7 @@ describe("F4：結束標籤與標籤名稱照瀏覽器規則（M1、SEC-003、SE
     expect(reference("<script x>a</script>", BODYLESS)).toBe("script.\n  a\n");
   });
 
-  it.fails.each(["<script x>a</script>", "<a b>t</a b>"])(
+  it.each(["<script x>a</script>", "<a b>t</a b>"])(
     "SEC-004 F4 [6.0] 標籤名稱只在 ASCII 空白、/、> 結束：%j",
     (html) => {
       expect(renderedElements(convert(html, BODYLESS))).toEqual(

@@ -6,10 +6,11 @@
 //   線性時間（SEC-003～005、007）。
 // - 產生精簡的 token 陣列（Phase 1 可逐 token 對照 hyntax）；值用 slice 取，不逐字串接。
 //
-// 5.3.7 的「空白」分三種，不能混用：
-// - 標籤裡的分隔：hyntax 只認 SPACE、LF、TAB（isTagSpace）
-// - JS 正規式的 \s：開始標籤的名稱、raw text 的結束標籤（isJsSpace，含 CR、FF、NBSP、LS、PS…）
-// - String#trim：結束標籤的名稱（與 \s 同一組字元）
+// 5.3.7 的「空白」分三種：標籤裡的分隔只認 SPACE、LF、TAB；開始標籤的名稱與 raw text 的結束標籤
+// 用 JS 正規式的 \s（含 NBSP、LS、PS）；結束標籤的名稱用 String#trim。F4 起一律照瀏覽器，只有 ASCII
+// 空白（TAB、LF、FF、CR、SPACE）：標籤裡的分隔、名稱的結尾、raw text 結束標籤名稱後面的字元。
+// 其他字元（NBSP、LS、PS…）屬於名稱，`<a`+NBSP+`href=x>` 是名稱含 NBSP 的元素，與瀏覽器相同。
+// doctype 的欄位仍照 hyntax（輸出固定是 `doctype html`，不影響結果）。
 //
 // 文件結尾時，只有 data 狀態會送出累積的內容（文字）；其他狀態還沒送出的內容都丟掉（hyntax 只有
 // data context 有 handleContentEnd）。
@@ -36,7 +37,7 @@ export interface Token {
   readonly start: number;
   readonly end: number;
   /**
-   * token 的值：open-tag-start / close-tag 是小寫的標籤名稱；attribute-key 是去掉前後 CR 的名稱；
+   * token 的值：open-tag-start / close-tag 是小寫的標籤名稱；attribute-key 是屬性名稱；
    * comment 是註解內容；raw-text 是 script / style 的原樣內容；其他是原文片段
    */
   readonly value: string;
@@ -60,29 +61,22 @@ const LT = 0x3c;
 const GT = 0x3e;
 const SLASH = 0x2f;
 const BANG = 0x21;
+const QUESTION = 0x3f;
 const DASH = 0x2d;
 const EQUALS = 0x3d;
 const DOUBLE_QUOTE = 0x22;
 const SINGLE_QUOTE = 0x27;
-const CR = 0x0d;
 
-/** hyntax 在標籤裡認得的空白：SPACE、LF、TAB */
+/** hyntax 在標籤裡認得的空白：SPACE、LF、TAB（F4 之後只剩 doctype 用） */
 const isTagSpace = (c: number): boolean =>
   c === 0x20 || c === 0x0a || c === 0x09;
 
-/** JS 正規式的 \s（ECMAScript 的 WhiteSpace 與 LineTerminator） */
-const isJsSpace = (c: number): boolean =>
-  c === 0x20 ||
-  (c >= 0x09 && c <= 0x0d) ||
-  c === 0xa0 ||
-  c === 0x1680 ||
-  (c >= 0x2000 && c <= 0x200a) ||
-  c === 0x2028 ||
-  c === 0x2029 ||
-  c === 0x202f ||
-  c === 0x205f ||
-  c === 0x3000 ||
-  c === 0xfeff;
+const isAsciiAlpha = (c: number): boolean =>
+  (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
+
+/** 標籤名稱在這些字元結束（F4，SEC-004） */
+const endsTagName = (c: number): boolean =>
+  c === GT || c === SLASH || isAsciiWhitespace(c);
 
 /** 正規式的 \w：[A-Za-z0-9_] */
 const isWordChar = (c: number): boolean =>
@@ -98,42 +92,14 @@ const startsWithDoctype = (s: string, i: number): boolean =>
   s.slice(i, i + DOCTYPE.length).toUpperCase() === DOCTYPE;
 
 /**
- * data 狀態裡 `<` 開頭、還沒決定是什麼的暫存：`<`、`<!`、`<!-`，以及 `<!DOCTYPE` 的前綴（不分大小寫）。
- * 下一個字讓它不再是前綴時，暫存連同那個字都算文字（`<<a>` 的第二個 `<` 不會開始標籤）。
+ * 結束標籤的名稱：`</` 後面到 ASCII 空白、`/`、`>` 為止，轉小寫（F4）。名稱後面到 `>` 的字略過
+ * （瀏覽器當成屬性讀進來再丟掉）。5.3.7 用 `</` 到 `>` 之間 trim 後的全部，`</p x>` 不結束 p
  */
-const isPendingPrefix = (s: string, from: number, to: number): boolean => {
-  const length = to - from;
-  if (length === 1) return true;
-  if (s.charCodeAt(from + 1) !== BANG) return false;
-  if (length === 2) return true;
-  if (length === 3 && s.charCodeAt(from + 2) === DASH) return true;
-  return (
-    length < DOCTYPE.length &&
-    s.slice(from, to).toUpperCase() === DOCTYPE.slice(0, length)
-  );
+const closeTagName = (s: string, from: number, to: number): string => {
+  let e = from;
+  while (e < to && !endsTagName(s.charCodeAt(e))) e++;
+  return s.slice(from, e).toLowerCase();
 };
-
-/** 屬性名稱去掉前後的 CR（#74） */
-const trimCr = (s: string): string => {
-  let a = 0;
-  let b = s.length;
-  while (a < b && s.charCodeAt(a) === CR) a++;
-  while (b > a && s.charCodeAt(b - 1) === CR) b--;
-  return a === 0 && b === s.length ? s : s.slice(a, b);
-};
-
-/** 未加引號的屬性值去掉結尾的 CR（#74） */
-const trimTrailingCr = (s: string): string => {
-  let b = s.length;
-  while (b > 0 && s.charCodeAt(b - 1) === CR) b--;
-  return b === s.length ? s : s.slice(0, b);
-};
-
-const LINE_BREAKS = /[\r\u2028\u2029]/g;
-
-/** 結束標籤的名稱：`</` 到 `>` 之間全部，CR、LS、PS 當空白（#74），trim 後轉小寫 */
-const closeTagName = (s: string, from: number, to: number): string =>
-  s.slice(from, to).replace(LINE_BREAKS, " ").trim().toLowerCase();
 
 /** 註解的內容到 `-->` 或 `--!>` 為止；`<!-->` 與 `<!--->` 是空註解（RULE-004） */
 const findCommentEnd = (
@@ -163,7 +129,8 @@ const UNTERMINATED_COMMENT_END = /--!?$|-$/;
 
 /**
  * raw text（script / style）裡，從 `<` 開始的暫存在第一個 `>` 結束時，結尾是不是
- * `</name` + JS 空白 + `>`（名稱只比 ASCII 大小寫；hyntax 的 /<\/script\s*>/i）
+ * `</name` + ASCII 空白 + `>`（名稱只比 ASCII 大小寫；hyntax 的 /<\/script\s*>/i）。
+ * F4（SEC-003）：只認 ASCII 空白；5.3.7 的 \s 讓 `</script`+NBSP+`>` 也結束 script，瀏覽器不會
  */
 const endsWithRawClose = (
   s: string,
@@ -172,7 +139,7 @@ const endsWithRawClose = (
   name: string,
 ): boolean => {
   let u = gt;
-  while (u > from && isJsSpace(s.charCodeAt(u - 1))) u--;
+  while (u > from && isAsciiWhitespace(s.charCodeAt(u - 1))) u--;
   const start = u - name.length - 2;
   if (start < from) return false;
   if (s.charCodeAt(start) !== LT || s.charCodeAt(start + 1) !== SLASH)
@@ -199,19 +166,24 @@ export function tokenize(source: string): Token[] {
     if (end > textStart) push("text", textStart, end, s.slice(textStart, end));
   };
 
+  /**
+   * bogus comment（F4）：內容從 from 到 gt（`>` 的位置；-1 表示到文件結尾都沒有 `>`，內容到結尾）。
+   * 回傳下一個位置
+   */
+  const bogusComment = (lt: number, from: number, gt: number): number => {
+    const end = gt === -1 ? n : gt;
+    push("comment", lt, gt === -1 ? n : gt + 1, s.slice(from, end));
+    return gt === -1 ? n : gt + 1;
+  };
+
   /** 開始標籤：回傳下一個位置；文件結尾時回傳 n */
   const scanTag = (lt: number): number => {
     let j = lt + 1;
-    while (j < n) {
-      const c = s.charCodeAt(j);
-      if (c === GT || c === SLASH || isTagSpace(c)) break;
-      j++;
-    }
+    while (j < n && !endsTagName(s.charCodeAt(j))) j++;
     if (j >= n) return n; // 名稱還沒結束就到結尾：整段丟掉
-    // 名稱是 < 後面第一段非 \s 的字；後面的字不算名稱、也不算屬性（<a\u00a0href=x> 只剩 a）
-    let e = lt + 1;
-    while (e < j && !isJsSpace(s.charCodeAt(e))) e++;
-    const name = s.slice(lt + 1, e).toLowerCase();
+    // F4（SEC-004）：名稱到 ASCII 空白、`/`、`>` 為止。5.3.7 在 JS 的 \s（含 NBSP、LS、PS）就截斷，
+    // 後面的字不算名稱、也不算屬性
+    const name = s.slice(lt + 1, j).toLowerCase();
     push("open-tag-start", lt, j, name);
 
     // ATTRIBUTES
@@ -219,7 +191,7 @@ export function tokenize(source: string): Token[] {
       if (j >= n) return n;
       const c = s.charCodeAt(j);
       if (c === GT || c === SLASH) break;
-      if (isTagSpace(c)) {
+      if (isAsciiWhitespace(c)) {
         j++;
         continue;
       }
@@ -227,7 +199,7 @@ export function tokenize(source: string): Token[] {
         push("attribute-assignment", j, j + 1, "=");
         j++;
         // ATTRIBUTE_VALUE
-        while (j < n && isTagSpace(s.charCodeAt(j))) j++;
+        while (j < n && isAsciiWhitespace(s.charCodeAt(j))) j++;
         if (j >= n) return n;
         const q = s.charCodeAt(j);
         if (q === DOUBLE_QUOTE || q === SINGLE_QUOTE) {
@@ -240,27 +212,28 @@ export function tokenize(source: string): Token[] {
           continue;
         }
         if (q === GT || q === SLASH) continue; // 回到 ATTRIBUTES，這個字不吃掉（href=/x 只剩 href）
+        // CR 是分隔（F4），#74 的「值結尾的 CR 去掉」不再需要
         let k = j + 1;
         while (k < n) {
           const d = s.charCodeAt(k);
-          if (isTagSpace(d) || d === GT || d === SLASH) break;
+          if (isAsciiWhitespace(d) || d === GT || d === SLASH) break;
           k++;
         }
         if (k >= n) return n;
-        push("attribute-value", j, k, trimTrailingCr(s.slice(j, k)));
+        push("attribute-value", j, k, s.slice(j, k));
         j = k;
         continue;
       }
-      // ATTRIBUTE_KEY
+      // ATTRIBUTE_KEY（CR 是分隔，#74 的「名稱去掉前後的 CR」不再需要）
       let k = j + 1;
       while (k < n) {
         const d = s.charCodeAt(k);
-        if (d === EQUALS || isTagSpace(d) || d === SLASH || d === GT) break;
+        if (d === EQUALS || isAsciiWhitespace(d) || d === SLASH || d === GT)
+          break;
         k++;
       }
       if (k >= n) return n;
-      const key = trimCr(s.slice(j, k));
-      if (key !== "") push("attribute-key", j, k, key); // 只有 CR 的名稱整個略過
+      push("attribute-key", j, k, s.slice(j, k));
       j = k;
     }
 
@@ -346,14 +319,31 @@ export function tokenize(source: string): Token[] {
       continue;
     }
     if (d === SLASH) {
+      // F4（M1）：`</` 緊接 ASCII 字母才是結束標籤。5.3.7 把 `</ textarea>` 也當成結束標籤，
+      // render 回 HTML 後瀏覽器不會結束 textarea，後面的內容變成文字（mXSS）
+      const c = s.charCodeAt(i + 2);
+      if (i + 2 >= n) break; // 結尾的 `</` 算文字
       flushText(i);
+      if (c === GT) {
+        i = textStart = i + 3; // `</>` 整個忽略
+        continue;
+      }
       const gt = s.indexOf(">", i + 2);
+      if (!isAsciiAlpha(c)) {
+        i = textStart = bogusComment(i, i + 2, gt);
+        continue;
+      }
       if (gt === -1) {
         i = textStart = n; // 沒結束的結束標籤丟掉
         break;
       }
       push("close-tag", i, gt + 1, closeTagName(s, i + 2, gt));
       i = textStart = gt + 1;
+      continue;
+    }
+    if (d === QUESTION) {
+      flushText(i);
+      i = textStart = bogusComment(i, i + 1, s.indexOf(">", i + 1));
       continue;
     }
     if (d === BANG) {
@@ -378,12 +368,15 @@ export function tokenize(source: string): Token[] {
         i = textStart = scanDoctype(i + DOCTYPE.length);
         continue;
       }
+      // F4（SEC-005）：其他的 `<!` 是 bogus comment（`<!x>`、`<![CDATA[x]]>`，以及到結尾都只是
+      // `<!--`、`<!DOCTYPE` 前綴的 `<!-`、`<!DOC`）。5.3.7 當成文字輸出
+      flushText(i);
+      i = textStart = bogusComment(i, i + 2, s.indexOf(">", i + 2));
+      continue;
     }
-    // 還沒決定的暫存：一直是 <!-- 或 <!DOCTYPE 的前綴就繼續；對不上的那個字連同暫存算文字
-    let j = i + 1;
-    while (j < n && isPendingPrefix(s, i, j + 1)) j++;
-    if (j >= n) break;
-    i = j + 1;
+    // `<` 後面接其他字（空白、數字以外的符號…）：`<` 與下一個字都算文字（hyntax 的行為，保留）
+    if (i + 2 > n) break;
+    i += 2;
   }
   flushText(n);
   return tokens;

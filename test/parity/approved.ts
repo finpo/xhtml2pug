@@ -31,6 +31,16 @@ export interface ApprovedDifference {
 const NON_ASCII_JS_SPACE =
   /[\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
 
+/** F4 會改變結果的寫法（html parser） */
+const F4_PATTERNS: readonly RegExp[] = [
+  /<\/(?![A-Za-z])/, // `</` 後面不是字母（含文件結尾的 `</`）
+  /<!(?!--)(?!doctype)/i, // `<!x>`、`<![CDATA[`、到結尾的 `<!-`
+  /<\?/, // `<?xml …?>`
+  /<\/[A-Za-z][^>]*[\t\n\f\r /][^>]*>/, // 結束標籤的名稱後面還有字（`</p x>`、`</p/>`）
+  /[\f\r]/, // 5.3.7 的標籤裡 CR、FF 不是分隔
+  NON_ASCII_JS_SPACE, // 5.3.7 的名稱在 NBSP、LS、PS 等截斷
+];
+
 export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
   {
     id: "F1",
@@ -45,6 +55,13 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
     description:
       "RULE-024：script / style 只去掉頭尾的空白行與共同縮排，保留相對縮排；只有空白時沒有內容",
     affects: ({ html }) => /<(script|style)[\s/>]/i.test(html),
+  },
+  {
+    id: "F4",
+    description:
+      "SEC-003～005、M1：標籤只認 ASCII 空白；`</` 緊接字母才是結束標籤；`<!x>`、`<?x>` 是 bogus comment",
+    affects: ({ html, options }) =>
+      options["parser"] !== "vue" && F4_PATTERNS.some((p) => p.test(html)),
   },
   {
     id: "F2",

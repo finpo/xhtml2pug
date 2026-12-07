@@ -76,21 +76,18 @@ describe("RULE-015: 只在 data context 辨識註解（6.0：`<!x>`、`<?x>`、`
     );
   });
 
-  it.fails.each(bogus)(
+  it.each(bogus)(
     "RULE-015 SEC-005 [6.0] bogus comment：%j",
     (input, expected) => {
       expect(convert(input, BODYLESS)).toBe(expected);
     },
   );
 
-  it.fails(
-    "RULE-015 SEC-005 [6.0] XHTML 檔案的 `<?xml …?>` 變成註解，doctype 回到 html 外面",
-    () => {
-      expect(convert('<?xml version="1.0"?>\n<!DOCTYPE html><p>a</p>')).toBe(
-        '// ?xml version="1.0"?\ndoctype html\nhtml\n  body\n    p a\n',
-      );
-    },
-  );
+  it("RULE-015 SEC-005 [6.0] XHTML 檔案的 `<?xml …?>` 變成註解，doctype 回到 html 外面", () => {
+    expect(convert('<?xml version="1.0"?>\n<!DOCTYPE html><p>a</p>')).toBe(
+      '// ?xml version="1.0"?\ndoctype html\nhtml\n  body\n    p a\n',
+    );
+  });
 });
 
 describe("RULE-030: HTML 節點類型對應與內容保留", () => {
@@ -160,7 +157,7 @@ describe("RULE-031: 標籤內的 CR 正規化（6.0：只有 ASCII 空白是分�
     expect(reference("<p x>t</p>", BODYLESS)).toBe("p t\n");
   });
 
-  it.fails("RULE-031 SEC-004 [6.0] LS、PS 屬於標籤與屬性名稱", () => {
+  it("RULE-031 SEC-004 [6.0] LS、PS 屬於標籤與屬性名稱", () => {
     const tag = parseHtml("<p x>t</p x>", DECODE);
     expect(tag.children[0]).toMatchObject({ kind: "element", name: "p x" });
 
