@@ -1,8 +1,9 @@
-// 只匯入用得到的兩個檔案，不從 hyntax 的進入點匯入：進入點會一併載入用 Node stream
-// 的 stream-tokenizer，瀏覽器（Vite 等）裡一載入就丟錯（#70）。要寫 .js：dist 是 ESM，
-// Node 的 ESM 匯入子路徑必須寫副檔名（5.3.2 就是因此改成從進入點匯入）。
+// 只匯入用得到的檔案（這裡的 construct-tree.js、./tokenize 裡的 tokenize.js），不從 hyntax 的
+// 進入點匯入：進入點會一併載入用 Node stream 的 stream-tokenizer，瀏覽器（Vite 等）裡一載入
+// 就丟錯（#70）。要寫 .js：dist 是 ESM，Node 的 ESM 匯入子路徑必須寫副檔名（5.3.2 就是因此
+// 改成從進入點匯入）。
 // 依賴 hyntax 的 package.json 沒有 exports 欄位（1.1.9 是 2022 年的最後一版）：將來若加了
-// exports 卻沒開放 lib/ 底下的檔案，這兩行會解析不到。使用端照 ^1.1.9 會直接裝到新版而壞掉；
+// exports 卻沒開放 lib/ 底下的檔案，這些匯入會解析不到。使用端照 ^1.1.9 會直接裝到新版而壞掉；
 // repo 的 package.test.ts 用 lockfile 鎖住的版本，要等 lockfile 更新到那一版才會抓到。
 // 進入點只拿型別（import type 在 build 後會消失）。
 //
@@ -12,9 +13,9 @@
 /// <reference path="../typings/hyntax.d.ts" />
 import type { TreeConstructor } from "hyntax";
 import constructTree from "hyntax/lib/construct-tree.js";
-import tokenize from "hyntax/lib/tokenize.js";
 
 import { decodeAttributeValue } from "../entities";
+import { tokenizeHtml } from "./tokenize";
 import {
   Comment,
   Doctype,
@@ -67,9 +68,10 @@ const parseText = (child: TextNode): Text => ({
   value: child.content.value.content,
 });
 
+// 註解的結尾由 tokenizeHtml 照瀏覽器的規則補正（#67），一定有 value
 const parseComment = (child: CommentNode): Comment => ({
   node: Node.Comment,
-  value: child.content.value.content,
+  value: child.content.value?.content ?? "",
 });
 
 const parseDoctype = (child: DoctypeNode, decode: boolean): Doctype => ({
@@ -141,12 +143,13 @@ export function convertHtmlAst(
       return acc;
     }, []);
 
-  return deepConvert(ast.content.children);
+  // 輸入只有 </、<p 這類沒結束的標籤時，hyntax 丟掉它們，document 連 children 都沒有（#67）
+  return deepConvert(ast.content.children ?? []);
 }
 
 export function buildHtmlAst(html: string, decodeAttributes: boolean) {
   return convertHtmlAst(
-    constructTree(tokenize(html).tokens).ast,
+    constructTree(tokenizeHtml(html)).ast,
     decodeAttributes,
   );
 }
