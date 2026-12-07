@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [5.3.7](https://github.com/finpo/xhtml2pug/compare/v5.3.6...v5.3.7) (2026-12-07)
+
+
+### Bug Fixes
+
+* html parser 處理 CRLF 檔案標籤裡的 CR（結束標籤不丟例外、屬性不消失） ([#83](https://github.com/finpo/xhtml2pug/issues/83)) ([2367b4f](https://github.com/finpo/xhtml2pug/commit/2367b4fc1706c01b26abb3186c1da4ac46faa476)), closes [#74](https://github.com/finpo/xhtml2pug/issues/74)
+* vue parser 在 unescapedAttributes 時保留屬性值的原始字串 ([#84](https://github.com/finpo/xhtml2pug/issues/84)) ([e5ce0f4](https://github.com/finpo/xhtml2pug/commit/e5ce0f45f63f76cb4d307145eaa0a46cf47e08cd)), closes [#73](https://github.com/finpo/xhtml2pug/issues/73)
+* vue parser 的 directive 值照原始字串解析並解碼，保留 v-pre ([#93](https://github.com/finpo/xhtml2pug/issues/93)) ([1950dcc](https://github.com/finpo/xhtml2pug/commit/1950dcc419bc5c21b96533aa5d2f4aa46c38a160)), closes [#85](https://github.com/finpo/xhtml2pug/issues/85) [#88](https://github.com/finpo/xhtml2pug/issues/88) [#90](https://github.com/finpo/xhtml2pug/issues/90) [#91](https://github.com/finpo/xhtml2pug/issues/91)
+* 包進 html &gt; body 時 doctype 留在外面，head / body 以外的內容不再消失 ([#89](https://github.com/finpo/xhtml2pug/issues/89)) ([029ad36](https://github.com/finpo/xhtml2pug/commit/029ad36620e32ca5f70729cf7ebc88c96f002f8b)), closes [#82](https://github.com/finpo/xhtml2pug/issues/82)
+* 同一層節點很多的大檔案轉換改成線性時間 ([#80](https://github.com/finpo/xhtml2pug/issues/80)) ([e9ec642](https://github.com/finpo/xhtml2pug/commit/e9ec642dfe14e5e27f877b585afa96cb6ccc44bd)), closes [#76](https://github.com/finpo/xhtml2pug/issues/76)
+* 屬性值裡看不見的字元寫成跳脫，名稱裡有這些字元時不輸出 ([#86](https://github.com/finpo/xhtml2pug/issues/86)) ([aa8bf79](https://github.com/finpo/xhtml2pug/commit/aa8bf7953d6a9a3a3214e488e3117f2cd20305b3)), closes [#72](https://github.com/finpo/xhtml2pug/issues/72) [#92](https://github.com/finpo/xhtml2pug/issues/92)
+* 沒有值的 class / style 不再被 Pug render 成 class="true" ([#96](https://github.com/finpo/xhtml2pug/issues/96)) ([33e0df3](https://github.com/finpo/xhtml2pug/commit/33e0df3fc28677c6b63031935ad4a91257a79ef2)), closes [#95](https://github.com/finpo/xhtml2pug/issues/95)
+* 開頭是換行、後面有 doctype 時不再丟 TypeError ([#79](https://github.com/finpo/xhtml2pug/issues/79)) ([7317f7b](https://github.com/finpo/xhtml2pug/commit/7317f7b08b33ff9a2f84eb959e624c27579c9bc8)), closes [#75](https://github.com/finpo/xhtml2pug/issues/75)
+
 ## [5.3.6](https://github.com/finpo/xhtml2pug/compare/v5.3.5...v5.3.6) (2026-12-07)
 
 
