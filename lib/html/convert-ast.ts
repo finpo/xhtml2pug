@@ -57,7 +57,8 @@ const parseAttrs = (attrs: TagAttribute[] = [], decode: boolean) =>
     const value = attr.value?.content;
     return {
       key: attr.key.content,
-      value: decode && value !== undefined ? decodeAttributeValue(value) : value,
+      value:
+        decode && value !== undefined ? decodeAttributeValue(value) : value,
     };
   });
 
@@ -91,7 +92,7 @@ const parseStyle = (child: StyleNode, decode: boolean): Style => ({
 const parseTag = (
   child: TagNode,
   children: Array<Tag | Text>,
-  decode: boolean
+  decode: boolean,
 ): Tag => ({
   node: Node.Tag,
   attrs: parseAttrs(child.content.attributes, decode),
@@ -103,7 +104,7 @@ const parseTag = (
 // export 函式用到的別名留在型別檔裡，使用端會找不到 TreeConstructor
 export function convertHtmlAst(
   ast: TreeConstructor.AST,
-  decodeAttributes: boolean
+  decodeAttributes: boolean,
 ): Nodes[] {
   const deepConvert = (children: AnyNode[]): Nodes[] =>
     children.reduce<Nodes[]>((acc, child) => {
@@ -132,7 +133,7 @@ export function convertHtmlAst(
       if (isTag(child)) {
         const children = deepConvert(child.content.children ?? []);
         return acc.concat(
-          parseTag(child, children as Array<Tag | Text>, decodeAttributes)
+          parseTag(child, children as Array<Tag | Text>, decodeAttributes),
         );
       }
 
@@ -146,6 +147,6 @@ export function convertHtmlAst(
 export function buildHtmlAst(html: string, decodeAttributes: boolean) {
   return convertHtmlAst(
     constructTree(tokenize(html).tokens).ast,
-    decodeAttributes
+    decodeAttributes,
   );
 }
