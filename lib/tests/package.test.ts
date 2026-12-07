@@ -158,6 +158,27 @@ test("CLI --spaces=4 照常輸出", () => {
   });
 });
 
+test("CLI 用 --tabs 時不檢查 --spaces（用不到）", () => {
+  const result = cli(
+    ["--bodyLess", "--tabs", "-s", "0"],
+    "<div><p>x</p></div>",
+  );
+
+  expect({ status: result.status, stdout: result.stdout.trim() }).toEqual({
+    status: 0,
+    stdout: "div\n\tp x",
+  });
+});
+
+test("CLI 重複給 -s 時，錯誤訊息帶上實際收到的值", () => {
+  const result = cli(["-s", "2", "-s", "4"], html);
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(
+    "--spaces must be a positive integer (got [2,4])",
+  );
+});
+
 // .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
 test.each([
   ["bundler", "esnext", "mts"],
