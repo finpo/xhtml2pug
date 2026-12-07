@@ -37,8 +37,7 @@
   "scripts": {
     "watch": "parcel watch",
     "build": "parcel build",
-    "test": "jest",
-    "release": "standard-version"
+    "test": "jest"
   },
   "devDependencies": {
     "@parcel/config-default": "^2.15.2",
@@ -60,7 +59,6 @@
     "parcel": "^2.15.2",
     "prettier": "^3.5.3",
     "pug": "^3.0.4",
-    "standard-version": "^9.5.0",
     "ts-jest": "^29.4.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
