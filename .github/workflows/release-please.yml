@@ -29,7 +29,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: release-please-action
-        uses: googleapis/release-please-action@v4.2.0
+        uses: googleapis/release-please-action@v5.0.0
         id: release
         with:
           release-type: node
@@ -64,19 +64,21 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Checkout
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7.0.1
         with:
           ref: refs/tags/${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+      # pnpm 版本取自要發佈那個 tag 的 package.json packageManager（5.3.3 以前的 tag 沒有，不能用這裡補發）
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4.1.0
-        with:
-          version: 10
-      # 發佈用的 build 不用快取；trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
+        uses: pnpm/action-setup@v6.1.1
+      # 發佈用的 build 不用快取：setup-node v5 起有 packageManager 就會自動快取，要明確關掉。
+      # trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
       - name: Setup Node.js environment
-        uses: actions/setup-node@v4.4.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
       - name: 確認 tag 與 package.json 的版號一致
         env:
           TAG: ${{ steps.tag.outputs.tag }}
