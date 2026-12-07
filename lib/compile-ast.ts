@@ -236,16 +236,22 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
     }
     return true;
   });
-  const deepCompile = (ast: Nodes[], level = 0): string[] =>
-    ast.reduce<string[]>((acc, node) => {
+  // 每一行 push 進同一個陣列，不在 reduce 裡 acc.concat：concat 每次複製整個陣列，同一層的
+  // 節點很多時是平方時間（#76）；原本 concat(...deepCompile(children)) 還會把整棵子樹的每一行
+  // 展開成函式參數，輸出太長時（約 12～16 萬行）超過參數上限丟 RangeError
+  const deepCompile = (ast: Nodes[], level = 0, lines: string[] = []) => {
+    for (const node of ast) {
       const newOptions = { level, ...options };
       switch (node.node) {
         case Node.Doctype:
-          return acc.concat(compileDoctype(node, newOptions));
+          lines.push(compileDoctype(node, newOptions));
+          break;
         case Node.Script:
-          return acc.concat(compileScript(node, newOptions));
+          lines.push(compileScript(node, newOptions));
+          break;
         case Node.Style:
-          return acc.concat(compileStyle(node, newOptions));
+          lines.push(compileStyle(node, newOptions));
+          break;
         case Node.Text: {
           // 避免多出一行空值(a元素和strong元素中間多一行)
           // example:
@@ -255,19 +261,20 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
           //
           //  strong is awesome
           const text = compileText(node, newOptions);
-          return text ? acc.concat(text) : acc;
+          if (text) lines.push(text);
+          break;
         }
         case Node.Comment:
-          return acc.concat(compileComment(node, newOptions));
+          lines.push(compileComment(node, newOptions));
+          break;
         case Node.Tag:
-          return acc.concat(
-            compileTag(node, newOptions),
-            ...deepCompile(getNodesWithoutText(node.children), level + 1)
-          );
-        default:
-          return acc;
+          lines.push(compileTag(node, newOptions));
+          deepCompile(getNodesWithoutText(node.children), level + 1, lines);
+          break;
       }
-    }, []);
+    }
+    return lines;
+  };
 
   return deepCompile(ast).join("\n") + "\n";
 }

@@ -108,40 +108,33 @@ export function convertHtmlAst(
   ast: TreeConstructor.AST,
   decodeAttributes: boolean,
 ): Nodes[] {
-  const deepConvert = (children: AnyNode[]): Nodes[] =>
-    children.reduce<Nodes[]>((acc, child) => {
-      if (isText(child)) {
-        const textNode = parseText(child);
-        return textNode ? acc.concat(textNode) : acc;
-      }
+  const convertChild = (child: AnyNode): Nodes | undefined => {
+    if (isText(child)) return parseText(child);
+    if (isComment(child)) return parseComment(child);
+    if (isDoctype(child)) return parseDoctype(child, decodeAttributes);
+    if (isScript(child)) return parseScript(child, decodeAttributes);
+    if (isStyle(child)) return parseStyle(child, decodeAttributes);
 
-      if (isComment(child)) {
-        return acc.concat(parseComment(child));
-      }
+    /* istanbul ignore else */
+    if (isTag(child)) {
+      const children = deepConvert(child.content.children ?? []);
+      return parseTag(child, children as Array<Tag | Text>, decodeAttributes);
+    }
 
-      if (isDoctype(child)) {
-        return acc.concat(parseDoctype(child, decodeAttributes));
-      }
+    /* istanbul ignore next */
+    return undefined;
+  };
 
-      if (isScript(child)) {
-        return acc.concat(parseScript(child, decodeAttributes));
-      }
-
-      if (isStyle(child)) {
-        return acc.concat(parseStyle(child, decodeAttributes));
-      }
-
-      /* istanbul ignore else */
-      if (isTag(child)) {
-        const children = deepConvert(child.content.children ?? []);
-        return acc.concat(
-          parseTag(child, children as Array<Tag | Text>, decodeAttributes),
-        );
-      }
-
-      /* istanbul ignore next */
-      return acc;
-    }, []);
+  // 用 push 累積，不在 reduce 裡 acc.concat：concat 每次複製整個陣列，同一層的節點很多時
+  // 是平方時間（4 萬個節點要 10 秒以上，#76）
+  const deepConvert = (children: AnyNode[]): Nodes[] => {
+    const nodes: Nodes[] = [];
+    for (const child of children) {
+      const node = convertChild(child);
+      if (node) nodes.push(node);
+    }
+    return nodes;
+  };
 
   // 輸入只有 </、<p 這類沒結束的標籤時，hyntax 丟掉它們，document 連 children 都沒有（#67）
   return deepConvert(ast.content.children ?? []);
