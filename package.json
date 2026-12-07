@@ -1,0 +1,62 @@
+{
+  "name": "@finpo/xhtml2pug",
+  "version": "5.3.7",
+  "description": "library for convert html2pug",
+  "type": "module",
+  "files": [
+    "dist",
+    "bin",
+    "LICENSE"
+  ],
+  "bin": {
+    "xhtml2pug": "bin/xhtml2pug.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "repository": "https://github.com/finpo/xhtml2pug",
+  "author": {
+    "email": "ausir@finpo.com.tw",
+    "name": "FINPO"
+  },
+  "license": "MIT",
+  "packageManager": "pnpm@12.26.0",
+  "keywords": [
+    "html to pug",
+    "html2pug",
+    "convert html to pug"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@vue/compiler-dom": "^3.5.47",
+    "entities": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/pug": "2.0.10",
+    "fast-check": "4.11.0",
+    "oxlint": "1.97.0",
+    "parse5": "8.1.1",
+    "prettier": "3.10.2",
+    "pug": "3.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "xhtml2pug-5": "npm:@finpo/xhtml2pug@5.3.7",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  // 型別檢查用（pnpm typecheck：tsc --noEmit），涵蓋原始碼、測試與設定檔。
+  // build 用 tsconfig.build.json（只含 src/，輸出 dist/）。
+  "compilerOptions": {
+    // engines 是 Node >=22.12.0（RULE-039 的 6.0 處置），ES2023 的語法與內建函式都支援
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // 原始碼用 .ts 副檔名互相匯入，tsc 輸出時改寫成 .js
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    // 每個匯出都寫明型別，.d.ts 不依賴型別推論
+    "isolatedDeclarations": true,
+    "declaration": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    // cli.ts 與測試需要 Node 的型別；函式庫不匯入 node: 模組由 test/contract/package.contract.test.ts 檢查
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src", "test", "vitest.config.ts"],
+  // 故意含型別錯誤的 fixture（RULE-018 的驗收測試用），不列入整體檢查
+  "exclude": ["test/fixtures"]
+}
