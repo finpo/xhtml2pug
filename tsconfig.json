@@ -15,5 +15,7 @@
     "isolatedModules": true,
     "types": ["node", "jest"],
     "typeRoots": ["node_modules/@types", "lib/typings"]
-  }
+  },
+  // 只檢查原始碼；不寫的話會連 dist/ 的 build 產物一起檢查
+  "include": ["lib"]
 }
