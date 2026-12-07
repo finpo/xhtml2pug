@@ -65,6 +65,7 @@ test.each([
     `<b @click = "go()" :key= "k">x</b>`,
     `b(@click="go()", :key="k") x`,
   ],
+  ["= 前後換行", `<b @click\n  =\n  "go()">x</b>`, `b(@click="go()") x`],
   [
     "沒有引號",
     `<b :key=item.id v-if=ok>x</b>`,
@@ -114,6 +115,38 @@ test.each([
 ])("v-pre 保留下來（#90）：%s", (_, html, expected) => {
   expect(toPug(html)).toBe(expected);
   // render 出來的 HTML 讓 Vue 再解析一次：v-pre 範圍內不能出現插值與 directive
+  expect(vueShape(render(toPug(html)))).toBe(vueShape(html));
+});
+
+// Vue 讀 directive 名稱時遇到 . 或 : 就結束，這些寫法也是 v-pre
+test.each([
+  [`<div v-pre.x>{{ evil() }}</div>`],
+  [`<div v-pre.a.b>{{ evil() }}</div>`],
+  [`<div v-pre:x>{{ evil() }}</div>`],
+  [`<div v-pre:[k]>{{ evil() }}</div>`],
+  [`<div v-pre:x="y" :a="evil2()">{{ evil() }}</div>`],
+  [`<div :a="1"v-pre.x>{{ evil() }}</div>`],
+  [`<div\n  class="c"\n  v-pre\n>{{ evil() }}</div>`],
+  [`<template v-pre><p>{{ evil() }}</p></template>`],
+  [`<MyComp v-pre>{{ evil() }}</MyComp>`],
+  [`<div v-pre><p v-pre>{{ evil() }}</p></div>`],
+  [`<input v-pre :value="evil()"/>`],
+])("v-pre 的各種寫法都保留：%s", (html) => {
+  const source = toPug(html);
+
+  expect(source).toContain("v-pre");
+  // Vue 再解析一次，結構與原本相同：v-pre 範圍內沒有插值與 directive
+  expect(vueShape(render(source))).toBe(vueShape(html));
+});
+
+// 不是 v-pre 的不能誤判（誤判會讓 directive 變成不執行的靜態屬性）
+test.each([
+  [`<div title="v-pre" :a="x">{{ y }}</div>`],
+  [`<div data-v-pre :a="x">{{ y }}</div>`],
+  [`<div :v-pre="x">{{ y }}</div>`],
+  [`<div v-prefoo :a="x">{{ y }}</div>`],
+  [`<v-pre :a="x">{{ y }}</v-pre>`],
+])("不是 v-pre：%s", (html) => {
   expect(vueShape(render(toPug(html)))).toBe(vueShape(html));
 });
 
