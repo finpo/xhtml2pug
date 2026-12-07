@@ -51,7 +51,7 @@ const isInterpolation = (
 // 解碼用 ../entities 的 decodeAttributeValue（含 entities 6 溢位的防護，#62）。
 // unescapedAttributes（!=）時 Pug 原樣輸出，原始字串本來就對，不解碼（與 html parser 相同）：
 // 原本先解碼再原樣輸出，&amp;lt; 會變成 <，值與原 HTML 不同（#73）
-const decodeAttrValue = (attr: AttributeNode, decode: boolean) => {
+const attrValue = (attr: AttributeNode, decode: boolean) => {
   const afterName = attr.loc.source.slice(attr.name.length);
   const value = afterName
     .slice(afterName.indexOf("=") + 1)
@@ -62,10 +62,10 @@ const decodeAttrValue = (attr: AttributeNode, decode: boolean) => {
     (quote === '"' || quote === "'") &&
     value.endsWith(quote);
   const raw = quoted ? value.slice(1, -1) : value;
-  const decoded = decode ? decodeAttributeValue(raw) : raw;
+  const text = decode ? decodeAttributeValue(raw) : raw;
   return attr.name === "class"
-    ? decoded.replace(/[ \t\n\f\r]+/g, " ").trim()
-    : decoded;
+    ? text.replace(/[ \t\n\f\r]+/g, " ").trim()
+    : text;
 };
 
 export const parseAttrs = (
@@ -76,7 +76,7 @@ export const parseAttrs = (
     if (isAttr(attr)) {
       return {
         key: attr.name,
-        value: attr.value && decodeAttrValue(attr, decode),
+        value: attr.value && attrValue(attr, decode),
       };
     }
 

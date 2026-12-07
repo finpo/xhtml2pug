@@ -116,6 +116,15 @@ describe("unescapedAttributes", () => {
     expect(pug.render(toUnescapedPug(html))).toBe(html);
   });
 
+  test("script、style 的屬性同樣保留原始字串", () => {
+    expect(
+      toUnescapedPug(
+        `<style media="a &amp;amp; b"></style><script src="?a=1&amp;b=2"></script>`,
+      ),
+    ).toBe(`style(media!="a &amp;amp; b")
+script(src!="?a=1&amp;b=2")`);
+  });
+
   test("class 的空白照樣合併，可以寫成 .a.b", () => {
     expect(toUnescapedPug(`<p class="a\n  b">x</p>`)).toBe(`p.a.b x`);
   });
