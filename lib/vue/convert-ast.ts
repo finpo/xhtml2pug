@@ -51,51 +51,67 @@ const isInterpolation = (
 // 解碼用 ../entities 的 decodeAttributeValue（含 entities 6 溢位的防護，#62）。
 // unescapedAttributes（!=）時 Pug 原樣輸出，原始字串本來就對，不解碼（與 html parser 相同）：
 // 原本先解碼再原樣輸出，&amp;lt; 會變成 <，值與原 HTML 不同（#73）
-const attrValue = (attr: AttributeNode, decode: boolean) => {
-  const afterName = attr.loc.source.slice(attr.name.length);
-  const value = afterName
-    .slice(afterName.indexOf("=") + 1)
-    .replace(/^[ \t\n\f\r]+/, ""); // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
+// 屬性原始字串（名稱="值"）裡名稱後面的值：去掉 = 前後的 ASCII 空白與外層的雙引號或單引號；
+// 沒有 = 時是 undefined。一般屬性與 directive 共用：directive 原本只去掉外層的雙引號，單引號的
+// 值被包成字串（@click='go()' → @click="'go()'"，Vue 把它當成字串常數），= 前後有空白時屬性
+// 消失或值壞掉（#85）
+const rawValue = (source: string, name: string) => {
+  const rest = source.slice(name.length).replace(/^[ \t\n\f\r]+/, "");
+  if (!rest.startsWith("=")) return undefined;
+  const value = rest.slice(1).replace(/^[ \t\n\f\r]+/, ""); // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
   const quote = value[0];
   const quoted =
     value.length >= 2 &&
     (quote === '"' || quote === "'") &&
     value.endsWith(quote);
-  const raw = quoted ? value.slice(1, -1) : value;
-  const text = decode ? decodeAttributeValue(raw) : raw;
-  return attr.name === "class"
-    ? text.replace(/[ \t\n\f\r]+/g, " ").trim()
-    : text;
+  return quoted ? value.slice(1, -1) : value;
 };
+
+// directive 的值也照 HTML 規範解碼：Pug render 時會再跳脫，Vue 解碼後才拿到原本的運算式；原本
+// 不解碼，:title="a &amp;&amp; b" 到了 Vue 變成 a &amp;&amp; b（#88）
+const attrValue = (name: string, source: string, decode: boolean) => {
+  const raw = rawValue(source, name);
+  if (raw === undefined) return undefined;
+  const text = decode ? decodeAttributeValue(raw) : raw;
+  return name === "class" ? text.replace(/[ \t\n\f\r]+/g, " ").trim() : text;
+};
+
+// 名稱用原始字串：v-pre 裡的 directive 被當成一般屬性時，attr.name 少了冒號
+// （v-bind:x → v-bindx），nameLoc.source 才對（#91）。directive 的 rawName 是原本的寫法
+// （:key、@click.stop、#item）
+const attrName = (attr: AttributeNode | DirectiveNode) =>
+  isAttr(attr)
+    ? attr.nameLoc.source
+    : (attr.rawName ?? attr.loc.source.split(/[=\s]/)[0]);
 
 export const parseAttrs = (
   attrs: Array<AttributeNode | DirectiveNode>,
   decode: boolean
 ): Attr[] =>
   attrs.map((attr) => {
-    if (isAttr(attr)) {
-      return {
-        key: attr.name,
-        value: attr.value && attrValue(attr, decode),
-      };
-    }
-
-    const firstEqual = attr.loc.source.indexOf("=");
-    if (firstEqual === -1) {
-      return {
-        key: attr.loc.source,
-      };
-    }
-
-    const [key, value] = [
-      attr.loc.source.slice(0, firstEqual),
-      attr.loc.source.slice(firstEqual + 1),
-    ];
-    return {
-      key,
-      value: value.replace(/^"|"$/g, ""),
-    };
+    const key = attrName(attr);
+    return { key, value: attrValue(key, attr.loc.source, decode) };
   });
+
+// Vue 的 parser 遇到 v-pre 就不把它放進 props，轉出的 Pug 少了 v-pre，原本不會被 Vue 編譯的內容
+// 變成會執行（輸入不受信任時是樣板注入，#90）。從開始標籤的原始字串找回來，放回它在屬性之間
+// 的位置
+const withVPre = (child: PlainElementNode, attrs: Attr[]): Attr[] => {
+  const source = child.loc.source;
+  const base = child.loc.start.offset;
+  let from = 1 + child.tag.length;
+  for (let i = 0; i <= child.props.length; i++) {
+    const prop = child.props[i];
+    const to = prop
+      ? prop.loc.start.offset - base
+      : source.indexOf(">", from);
+    if (/(?:^|[\s/])v-pre(?=[\s/>=]|$)/.test(source.slice(from, to))) {
+      return [...attrs.slice(0, i), { key: "v-pre" }, ...attrs.slice(i)];
+    }
+    if (prop) from = prop.loc.end.offset - base;
+  }
+  return attrs;
+};
 
 export const parseText = (child: TextNode): Text => ({
   node: Node.Text,
@@ -112,7 +128,7 @@ export const parseTag = (
 ): Tag => ({
   node: Node.Tag,
   name: child.tag,
-  attrs: parseAttrs(child.props, decode),
+  attrs: withVPre(child, parseAttrs(child.props, decode)),
   children,
 });
 
