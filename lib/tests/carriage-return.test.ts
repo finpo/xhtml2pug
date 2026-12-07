@@ -46,6 +46,10 @@ test.each([
     `<a href="x"${CR}\n  title="t"${CR}\n>y</a>`,
     `a(href="x", title="t") y`,
   ],
+  // = 前面換行：= 接到前面的名稱上，與 LF 換行、瀏覽器相同
+  ["= 前面換行", `<a b ${CR}\n= "x">y</a>`, `a(b="x") y`],
+  // 單獨的 CR 夾在屬性之間（名稱開頭的 CR）
+  ["屬性之間單獨的 CR", `<div class="a"${CR}id="b">x</div>`, `#b.a x`],
 ])("開始標籤裡的 CRLF：%s", (_, html, expected) => {
   expect(toPug(html)).toBe(expected);
 });
@@ -79,4 +83,6 @@ test("加引號的屬性值裡的 CR 不受影響（刻意原樣保留，render 
   expect(toPug(`<p title="a${CR}\nb">x</p${CR}\n>`)).toBe(
     "p(title=`a\\r\nb`) x",
   );
+  // 結尾的 CR：只有未加引號的值才去掉結尾的 CR
+  expect(toPug(`<p title="a${CR}">x</p>`)).toBe(`p(title="a\\r") x`);
 });

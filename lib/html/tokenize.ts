@@ -65,8 +65,8 @@ const dataState = (position: number): Tokenizer.State => ({
 //   tag name」。換成空白，照 hyntax trim 名稱的做法處理。LS、PS 瀏覽器會當成名稱的一部分（結束
 //   標籤對不上而被忽略），但實際 HTML 幾乎不會出現，當成空白比較接近原意
 // - 屬性名稱：行尾的 CR 被當成名稱的一部分（checked\r），屬性之間的 CR 自成一個名稱；compile-attrs
-//   丟掉含控制字元的名稱，行尾的布林屬性就悄悄消失。去掉前後的 CR，只剩空字串的略過（後面接 =
-//   的保留，否則值會接到前一個屬性上）
+//   丟掉含控制字元的名稱，行尾的布林屬性就悄悄消失。去掉前後的 CR，只剩空字串的略過：token 流
+//   就和 LF 換行時相同（<a b \r\n= "x"> 的 = 接到 b 上，與瀏覽器一致）
 // - 未加引號的屬性值：行尾的 CR 被當成值的一部分（type=text\r），去掉
 // 加引號的屬性值裡的 CR 刻意原樣保留（render 後一字不差，見 README 的 Escaping）
 const normalizeTagTokens = (tokens: Token[]): Token[] => {
@@ -81,13 +81,7 @@ const normalizeTagTokens = (tokens: Token[]): Token[] => {
         return;
       case "token:attribute-key": {
         const key = token.content.replace(/^\r+|\r+$/g, "");
-        if (
-          key === "" &&
-          tokens[i + 1]?.type !== "token:attribute-assignment"
-        ) {
-          return;
-        }
-        replace(key === "" ? token.content : key);
+        if (key !== "") replace(key);
         return;
       }
       case "token:attribute-value":
