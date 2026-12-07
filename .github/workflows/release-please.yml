@@ -4,7 +4,8 @@
 # workflow 檔，所以自動發佈與手動補發都在這個檔案裡：
 # - push 到 main：release-please 開或更新發版 PR；發版 PR 合併後建 release，接著自動發佈。
 # - 補發已經建好的 release（例如發佈那一步失敗）：推一個指向 main 的 `publish/<tag>` tag
-#   （`git push origin origin/main:refs/tags/publish/v5.3.3`），或在 Actions 手動 Run workflow 填 tag。
+#   （`git push origin origin/main:refs/tags/publish/vX.Y.Z`），或在 Actions 手動 Run workflow 填 tag。
+#   要補發的 tag 裡，package.json 必須有 packageManager（pnpm 版本取自它），更早的 tag 不能用這裡補發。
 #   tag 要指向 main：GitHub 跑的是 tag 所在 commit 裡的這個檔，舊版本的檔沒有這個觸發；
 #   要發佈的程式碼由下面的 job 另外 checkout `<tag>`。
 #   重跑失敗的 job 沒有用：release 已經存在，release-please 不會再回報 release_created。
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 要補發的 tag（例如 v5.3.3）
+        description: 要補發的 tag（例如 vX.Y.Z；該 tag 的 package.json 要有 packageManager）
         required: true
 name: release-please
 jobs:
@@ -68,10 +69,11 @@ jobs:
         with:
           ref: refs/tags/${{ steps.tag.outputs.tag }}
           persist-credentials: false
-      # pnpm 版本取自要發佈那個 tag 的 package.json packageManager（5.3.3 以前的 tag 沒有，不能用這裡補發）
+      # pnpm 版本取自要發佈那個 tag 的 package.json packageManager（沒有這個欄位的舊 tag 會在這一步失敗）
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
-      # 發佈用的 build 不用快取：setup-node v5 起有 packageManager 就會自動快取，要明確關掉。
+      # 發佈用的 build 不用快取，避免用到被汙染的快取（npm trusted publishing 與 setup-node 文件的建議）。
+      # setup-node v6 起自動快取只限 npm，這裡用 pnpm 本來就不會快取，明確寫出來避免日後改用 npm 時忘記。
       # trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
       - name: Setup Node.js environment
         uses: actions/setup-node@v7.2.0
