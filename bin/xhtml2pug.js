@@ -79,6 +79,10 @@ async function init() {
     .example("$0 -s 4 < index.html > index.pug", "write to file")
     .example("$0 -p vue < component.html", "write to stdout and parse as vue");
 
+  // 先解析參數再讀 stdin：--help、--version 由 yargs 處理並結束。原本先讀 stdin，
+  // 讀到空字串（終端機裡沒有 pipe 時就是空的）就印說明結束，--version 永遠輪不到（#53）
+  const args = await argv.parseAsync();
+
   const { default: getStdin } = await import("get-stdin");
   const html = await getStdin();
   if (!html) {
@@ -97,7 +101,7 @@ async function init() {
     tabs,
     preserveWhitespace,
     unescapedAttributes,
-  } = argv.argv;
+  } = args;
   const options = {
     attrComma,
     bodyLess,
