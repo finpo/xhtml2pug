@@ -2,7 +2,8 @@
 // 的 stream-tokenizer，瀏覽器（Vite 等）裡一載入就丟錯（#70）。要寫 .js：dist 是 ESM，
 // Node 的 ESM 匯入子路徑必須寫副檔名（5.3.2 就是因此改成從進入點匯入）。
 // 依賴 hyntax 的 package.json 沒有 exports 欄位（1.1.9 是 2022 年的最後一版）：將來若加了
-// exports 卻沒開放 lib/ 底下的檔案，這兩行會解析不到，package.test.ts 會抓到。
+// exports 卻沒開放 lib/ 底下的檔案，這兩行會解析不到。使用端照 ^1.1.9 會直接裝到新版而壞掉；
+// repo 的 package.test.ts 用 lockfile 鎖住的版本，要等 lockfile 更新到那一版才會抓到。
 // 進入點只拿型別（import type 在 build 後會消失）。
 //
 // 子路徑的型別宣告在 lib/typings/hyntax.d.ts。tsc 靠 tsconfig 的 include 讀得到，但 Parcel
