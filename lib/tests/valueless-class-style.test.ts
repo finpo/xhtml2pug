@@ -27,6 +27,7 @@ describe.each<[string, Options]>([
     [`<div class>x</div>`, `<div>x</div>`],
     [`<div style>x</div>`, `<div>x</div>`],
     [`<div class id="a">x</div>`, `<div id="a">x</div>`],
+    [`<div class="a" style>x</div>`, `<div class="a">x</div>`],
   ])("%s", (html, expected) => {
     expect(render(html, options)).toBe(expected);
   });

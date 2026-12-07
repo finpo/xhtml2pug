@@ -248,8 +248,9 @@ export const compileAttrs = (attrs: Attr[], options: CompileOptions) =>
     .map(({ key, value }) => {
       const name = compileAttrName(key, options.attrSep);
       if (name === null) return null;
-      if (value === undefined && VALUE_REQUIRED.includes(key)) value = "";
-      return [name, wrapInQuotes(value, options)]
+      const v =
+        value === undefined && VALUE_REQUIRED.includes(key) ? "" : value;
+      return [name, wrapInQuotes(v, options)]
         .filter((str) => str != null)
         .join(`${options.unescapedAttributes ? "!=" : "="}`);
     })
