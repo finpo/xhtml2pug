@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [5.3.4](https://github.com/finpo/xhtml2pug/compare/v5.3.3...v5.3.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* package.json 的 exports 指向實際產出的 dist/main.js，ESM 與 bundler 才解析得到 ([35bbc88](https://github.com/finpo/xhtml2pug/commit/35bbc8826c9d997e34d6022bf0809288528bdc41))
+
 ## [5.3.3](https://github.com/finpo/xhtml2pug/compare/v5.3.2...v5.3.3) (2026-12-05)
 
 
