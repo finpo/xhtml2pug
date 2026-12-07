@@ -27,7 +27,7 @@ export function convert(html: string, options: Partial<PublicOptions> = {}) {
   const convertedAst =
     definedOptions.parser === "html"
       ? buildHtmlAst(html, !definedOptions.unescapedAttributes)
-      : buildVueAst(html);
+      : buildVueAst(html, !definedOptions.unescapedAttributes);
 
   return compileAst(
     options.bodyLess ? convertedAst : wrapIntoBase(convertedAst),
