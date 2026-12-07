@@ -163,5 +163,6 @@ export function parseHtml(source: string, options: ParseOptions): Document {
     children: root,
     attrNamesCaseInsensitive: true,
     trimTextLines: false,
+    whitespaceCondensed: false,
   };
 }

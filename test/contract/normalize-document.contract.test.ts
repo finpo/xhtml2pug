@@ -87,6 +87,7 @@ describe("RULE-034: 沒有 <html> 時自動包上 html > body", () => {
       children: [p],
       attrNamesCaseInsensitive: true,
       trimTextLines: false,
+      whitespaceCondensed: false,
     };
     const options = { bodyLess: false, preserveWhitespace: false };
 

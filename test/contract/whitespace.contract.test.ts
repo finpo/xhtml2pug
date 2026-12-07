@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { convert } from "../../src/index.ts";
-import { textOf, textOfFirst } from "../helpers/html.ts";
+import { textOf, textOfFirst, visibleTextOf } from "../helpers/html.ts";
 import { reference } from "../helpers/reference.ts";
 import { renderPug, renderWithFlag } from "../helpers/render.ts";
 
@@ -71,37 +71,91 @@ describe("RULE-025: 純排版用的空白節點不輸出（6.0：inline 內容�
     },
   );
 
-  it.fails(
-    "RULE-025 F2 #98 [6.0] html parser：inline 元素之間的空白輸出成 `| `",
-    () => {
-      const html = "<p><b>a</b> <i>b</i></p>";
+  // 只有 inline 內容的輸入：render 後的可見文字（textContent）要與原文相同
+  const inline = [
+    ["<p><b>a</b> <i>b</i></p>", "p\n  b a\n  | \n  i b\n"],
+    ["<p><b>a</b>\n<i>b</i></p>", "p\n  b a\n  | \n  i b\n"],
+    ["<p><b>a</b>\n  <i>b</i></p>", "p\n  b a\n  | \n  i b\n"],
+    ["<p>x <b>a</b> <i>b</i> y</p>", "p x \n  b a\n  | \n  i b\n  |  y\n"],
+    // 註解與預設不顯示的元素略過，看它們另一側的內容
+    [
+      "<p><b>a</b> <!-- c --> <i>b</i></p>",
+      "p\n  b a\n  | \n  // c\n  | \n  i b\n",
+    ],
+    ["<b>a</b> <i>b</i>", "b a\n| \ni b\n"],
+    ["<span> <b>a</b></span>", "span  \n  b a\n"],
+    [
+      "<b>a</b> <script>x</script> <i>b</i>",
+      "b a\n| \nscript.\n  x\n| \ni b\n",
+    ],
+    // 文字開頭、結尾的空白，旁邊是 inline 元素時也會顯示（Checkpoint 2 之後追加的 F2 範圍）
+    ["<p>Hello <a>link</a> world</p>", "p Hello \n  a link\n  |  world\n"],
+    ["<p>Hello <a>link</a>\n  world</p>", "p Hello \n  a link\n  |  world\n"],
+    ["<p><b>a</b> b\n  c <i>d</i></p>", "p\n  b a\n  |  b\n  | c \n  i d\n"],
+    ["<p>\n  Hello\n  <a>x</a></p>", "p\n  | Hello \n  a x\n"],
+  ] as const;
+
+  it.each(inline)(
+    "RULE-025 F2 #98 [6.0] html parser：inline 內容之間的空白輸出成一個空白：%j",
+    (html, expected) => {
       const pug = convert(html, BODYLESS);
-      expect(pug).toBe("p\n  b a\n  | \n  i b\n");
-      expect(textOf(renderPug(pug))).toBe(textOf(html));
+      expect(pug).toBe(expected);
+      expect(visibleTextOf(renderPug(pug))).toBe(visibleTextOf(html));
     },
   );
 
-  it.fails(
-    "RULE-025 F2 #98 [6.0] html parser：block 元素（li）之間的空白仍然拿掉",
-    () => {
-      expect(convert("<ul> <li>a</li> <li>b</li> </ul>", BODYLESS)).toBe(
-        "ul\n  li a\n  li b\n",
-      );
+  it("RULE-025 [5.3.7] 舊行為：文字開頭的空白在 inline 元素後被 trim 掉，render 後黏在一起", () => {
+    const pug = reference("<p>Hello <a>link</a> world</p>", BODYLESS);
+    expect(pug).toBe("p Hello \n  a link\n  | world\n");
+    expect(textOf(renderPug(pug))).toBe("Hello linkworld");
+  });
+
+  it.each([
+    ["<ul> <li>a</li> <li>b</li> </ul>", "ul\n  li a\n  li b\n"],
+    ["<div><p>a</p> <p>b</p></div>", "div\n  p a\n  p b\n"],
+    ["<p> <b>a</b></p>", "p\n  b a\n"],
+    ["<p><b>a</b> </p>", "p\n  b a\n"],
+    ["<div><b>a</b> <p>b</p></div>", "div\n  b a\n  p b\n"],
+    ["<div>Hello <p>x</p> world</div>", "div Hello \n  p x\n  | world\n"],
+    ["<p>a<br>\n  b</p>", "p a\n  br\n  | b\n"],
+  ])(
+    "RULE-025 F2 #98 [6.0] html parser：block 元素旁、元素開頭結尾的空白仍然拿掉：%j",
+    (html, expected) => {
+      expect(convert(html, BODYLESS)).toBe(expected);
     },
   );
 
-  it.fails(
-    "RULE-025 F2 #98 [6.0] vue parser：condense 之後還在的空白節點輸出 `| `",
-    () => {
-      const options = { bodyLess: true, parser: "vue" } as const;
-      expect(convert("<p><b>a</b> <i>b</i></p>", options)).toBe(
-        "p\n  b a\n  | \n  i b\n",
-      );
-      expect(convert("<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>", options)).toBe(
-        "ul\n  li a\n  li b\n",
-      );
-    },
-  );
+  it("RULE-025 F2 #98 [6.0] html parser：5.3.7 已經輸出 `| ` 的地方（兩個以上換行，#81）不變", () => {
+    const html = "<ul>\n\n<li>a</li></ul>";
+    expect(convert(html, BODYLESS)).toBe(reference(html, BODYLESS));
+  });
+
+  it("RULE-025 F2 #98 [6.0] vue parser：condense 之後還在的空白節點輸出 `| `", () => {
+    const options = { bodyLess: true, parser: "vue" } as const;
+    expect(convert("<p><b>a</b> <i>b</i></p>", options)).toBe(
+      "p\n  b a\n  | \n  i b\n",
+    );
+    expect(convert("<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>", options)).toBe(
+      "ul\n  li a\n  li b\n",
+    );
+    // Vue 自己 render 時也留著這個空白（只有空格、沒有換行），這裡照 Vue 的決定輸出
+    expect(convert("<ul> <li>a</li> <li>b</li> </ul>", options)).toBe(
+      "ul\n  li a\n  | \n  li b\n",
+    );
+  });
+
+  it("RULE-025 F2 #98 [6.0] vue parser：逐行 trim 拿掉的空白，旁邊是 inline 元素時補回一個", () => {
+    const options = { bodyLess: true, parser: "vue" } as const;
+    expect(reference("<p>Hello <a>link</a> world</p>", options)).toBe(
+      "p Hello\n  a link\n  | world\n",
+    );
+    expect(convert("<p>Hello <a>link</a> world</p>", options)).toBe(
+      "p Hello \n  a link\n  |  world\n",
+    );
+    expect(convert("<div>Hello <p>x</p></div>", options)).toBe(
+      "div Hello\n  p x\n",
+    );
+  });
 });
 
 describe("RULE-027: 多行文字轉成 piped 行並修剪空白（6.0：pre / textarea / listing 原樣、只去 ASCII 空白，#99）", () => {

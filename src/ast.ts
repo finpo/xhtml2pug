@@ -57,6 +57,12 @@ export interface Document {
    * html > body 之後才知道哪些文字是元素的子節點，所以由正規化層執行，parser 只標記。
    */
   readonly trimTextLines: boolean;
+  /**
+   * parser 已經依自己的規則處理過只有空白的文字節點（vue：condense 移除含換行的、只有空格的縮成
+   * 一個）。這時留下來的空白節點都會顯示，正規化層一律輸出成 `| `（F2 #98）；html parser 是 false，
+   * 由 normalize/display.ts 的分類表判斷
+   */
+  readonly whitespaceCondensed: boolean;
 }
 
 // ---- 正規化之後（§6.1） ----

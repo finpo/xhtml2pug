@@ -27,6 +27,7 @@ import type {
   WhitespaceMode,
 } from "../ast.ts";
 import type { NormalizeOptions } from "../options.ts";
+import { isBlockLevel, isHidden } from "./display.ts";
 
 /** ws: "pre" 的元素（#99） */
 export const PRE_ELEMENTS: ReadonlySet<string> = new Set([
@@ -97,6 +98,48 @@ type MutableElement = {
     : NormalizedElement[K];
 };
 
+/** 只有 ASCII 空白的文字（HTML 的空白；NBSP 是內容） */
+const ASCII_SPACE_ONLY = /^[\t\n\f\r ]+$/;
+const ASCII_SPACE_START = /^[\t\n\f\r ]/;
+const ASCII_SPACE_END = /[\t\n\f\r ]$/;
+
+/** 空白一側最近的、會顯示的內容（F2 #98） */
+type Neighbor = "inline" | "block" | "none";
+
+/**
+ * 從 from 往 step 方向找最近的、會顯示的兄弟節點：註解、script / style、預設不顯示的元素、只有空白
+ * 的文字略過。文字與不在 display.ts 分類表裡的元素（含未知元素、Vue 元件）是 inline；表裡的
+ * 元素、br、doctype 是 block；找不到是 none
+ */
+function neighborOf(
+  siblings: readonly Node[],
+  from: number,
+  step: 1 | -1,
+): Neighbor {
+  for (let i = from + step; i >= 0 && i < siblings.length; i += step) {
+    const node = siblings[i] as Node;
+    if (node.kind === "comment" || node.kind === "raw") continue;
+    // 只有空白的文字不是內容（它自己的去留也由這裡決定），看它另一側
+    if (node.kind === "text") {
+      if (ASCII_SPACE_ONLY.test(node.value)) continue;
+      return "inline";
+    }
+    if (node.kind === "doctype") return "block";
+    if (isHidden(node.name)) continue;
+    return isBlockLevel(node.name) ? "block" : "inline";
+  }
+  return "none";
+}
+
+/** 每行 trim（5.3.7 vue 路徑的 trimTextLines） */
+const trimEachLine = (value: string): string =>
+  value.includes("\n")
+    ? value
+        .split("\n")
+        .map((line) => trimAscii(line))
+        .join("\n")
+    : trimAscii(value);
+
 export function normalizeWhitespace(
   doc: Document,
   options: NormalizeOptions,
@@ -104,32 +147,90 @@ export function normalizeWhitespace(
   const preserve = options.preserveWhitespace;
   const ws: WhitespaceMode = preserve ? "preserve" : "collapse";
   const trimTextLines = doc.trimTextLines && !preserve;
+  const condensed = doc.whitespaceCondensed;
 
-  const blockText = (value: string, emptyLine: boolean): NormalizedText => ({
+  /**
+   * `|` 行的文字。lead / trail：原文這一側有空白、而且旁邊是 inline 內容（F2 #98），trim 之後
+   * 補回一個空格（Pug 的 `|  x` render 成「 x」）
+   */
+  const blockText = (
+    value: string,
+    emptyLine: boolean,
+    lead = false,
+    trail = false,
+  ): NormalizedText => {
+    const lines = pipeLines(value, preserve);
+    const last = lines.length - 1;
+    if (last >= 0) {
+      const head = lines[0] as string;
+      // 空行（`| `）本身就 render 成一個空白，不再補
+      if (lead && head !== "" && !ASCII_SPACE_START.test(head)) {
+        lines[0] = ` ${head}`;
+      }
+      const tail = lines[last] as string;
+      if (trail && tail !== "" && !ASCII_SPACE_END.test(tail)) {
+        lines[last] = `${tail} `;
+      }
+    }
+    return { kind: "text", ws, sameLine: false, value, lines, emptyLine };
+  };
+
+  /** F2 #98：只有空白的文字節點寫成一行 `| `，Pug render 成一個空白 */
+  const space: NormalizedText = {
     kind: "text",
     ws,
     sameLine: false,
-    value,
-    lines: pipeLines(value, preserve),
-    emptyLine,
-  });
+    value: " ",
+    lines: [""],
+    emptyLine: false,
+  };
+
+  /**
+   * 不在第一個位置、5.3.7 會丟掉的空白節點（F2 #98）：vue parser 已經依 Vue 的 condense 決定過，
+   * 留下來的一律輸出；html parser 在兩側都是 inline 內容時才輸出
+   */
+  const keepSpace = (siblings: readonly Node[], i: number): boolean =>
+    condensed
+      ? i > 0 && i < siblings.length - 1
+      : neighborOf(siblings, i, -1) === "inline" &&
+        neighborOf(siblings, i, 1) === "inline";
+
+  /**
+   * 不在第一個位置的文字。空白節點以外的文字：lead / trail 見 blockText。
+   * 5.3.7 已經輸出 `| ` 的空白節點（兩個以上換行，#81）不變
+   */
+  const laterText = (
+    siblings: readonly Node[],
+    i: number,
+    raw: string,
+    value: string,
+    out: NormalizedNode[],
+  ): void => {
+    if (ASCII_SPACE_ONLY.test(raw)) {
+      const text = blockText(value, false);
+      if (text.lines.length > 0) out.push(text);
+      else if (keepSpace(siblings, i)) out.push(space);
+      return;
+    }
+    const lead =
+      ASCII_SPACE_START.test(raw) && neighborOf(siblings, i, -1) === "inline";
+    const trail =
+      ASCII_SPACE_END.test(raw) && neighborOf(siblings, i, 1) === "inline";
+    const text = blockText(value, false, lead, trail);
+    if (text.lines.length > 0) out.push(text);
+  };
 
   // 元素的子節點在走到它時才處理（明確的堆疊，深層巢狀不會堆疊溢位）。
   // 第三個值：這個元素本身或祖先是 pre / textarea / listing
   const pending: Array<readonly [Element, MutableElement, boolean]> = [];
 
-  const convert = (node: Node, out: NormalizedNode[], inPre: boolean): void => {
+  /** 文字以外的節點；文字由 fillChildren 與最上層的迴圈處理（要看兩側的兄弟節點） */
+  const convert = (
+    node: Exclude<Node, { kind: "text" }>,
+    out: NormalizedNode[],
+    inPre: boolean,
+  ): void => {
     switch (node.kind) {
-      case "text": {
-        const value = normalizeNewlines(node.value);
-        if (inPre) {
-          out.push(preText(value));
-          break;
-        }
-        const text = blockText(value, false);
-        if (text.lines.length > 0) out.push(text);
-        break;
-      }
       case "comment": {
         const value = normalizeNewlines(node.value);
         out.push(value === node.value ? node : { ...node, value });
@@ -155,72 +256,99 @@ export function normalizeWhitespace(
     }
   };
 
+  const sameLineText = (value: string): NormalizedText => ({
+    kind: "text",
+    ws,
+    sameLine: true,
+    value,
+    lines: [],
+    emptyLine: false,
+  });
+
+  /** 第一段文字（5.3.7：沒有換行時接在標籤同一行、不 trim；有換行時寫成 `|` 行） */
+  const firstText = (
+    parent: Element,
+    siblings: readonly Node[],
+    i: number,
+    raw: string,
+    value: string,
+    out: NormalizedNode[],
+  ): void => {
+    const next = neighborOf(siblings, i, 1);
+    if (ASCII_SPACE_ONLY.test(raw) && !value.includes("\n")) {
+      // F2 #98：block 元素開頭、或後面接著 block 內容時，這個空白不會顯示（`ul  ` 這種輸出拿掉）
+      if (
+        !condensed &&
+        (isBlockLevel(parent.name) || isHidden(parent.name) || next === "block")
+      ) {
+        return;
+      }
+      out.push(sameLineText(value));
+      return;
+    }
+    const trail = ASCII_SPACE_END.test(raw) && next === "inline";
+    if (value.includes("\n")) {
+      out.push(blockText(value, true, false, trail));
+      return;
+    }
+    // html 的同一行文字本來就不 trim；vue 的逐行 trim 拿掉了結尾空白，旁邊是 inline 內容時補回
+    out.push(
+      sameLineText(trail && !ASCII_SPACE_END.test(value) ? `${value} ` : value),
+    );
+  };
+
   const fillChildren = (
     source: Element,
     target: MutableElement,
     inPre: boolean,
   ): void => {
-    const children: Node[] = [];
-    for (const child of source.children) {
+    const siblings = source.children;
+    const out = target.children;
+    let first = true;
+    for (let i = 0; i < siblings.length; i++) {
+      const child = siblings[i] as Node;
       if (child.kind !== "text") {
-        children.push(child);
+        convert(child, out, inPre);
+        first = false;
         continue;
       }
-      let value = normalizeNewlines(child.value);
-      // pre 裡元素之間的換行是內容（#99：有語法上色的程式碼區塊就是這種結構）
-      if (!inPre && NEWLINE_ONLY.test(value)) continue;
-      if (trimTextLines && !inPre) {
-        value = value.includes("\n")
-          ? value
-              .split("\n")
-              .map((line) => trimAscii(line))
-              .join("\n")
-          : trimAscii(value);
+      const raw = normalizeNewlines(child.value);
+      if (inPre) {
+        // F1 #99：pre 裡的文字原樣輸出，元素之間的換行也是內容（有語法上色的程式碼區塊就是這種結構）
+        out.push(
+          first && !raw.includes("\n") ? sameLineText(raw) : preText(raw),
+        );
+        first = false;
+        continue;
       }
-      children.push(value === child.value ? child : { kind: "text", value });
-    }
-
-    let from = 0;
-    const first = children[0];
-    if (first?.kind === "text") {
-      from = 1;
-      if (first.value.includes("\n")) {
-        const text = inPre
-          ? preText(first.value)
-          : blockText(first.value, true);
-        target.children.push(text);
-      } else {
-        target.children.push({
-          kind: "text",
-          ws,
-          sameLine: true,
-          value: first.value,
-          lines: [],
-          emptyLine: false,
-        });
+      if (NEWLINE_ONLY.test(raw)) {
+        // 5.3.7 一律丟掉，也不算「第一段文字」
+        if (!first && keepSpace(siblings, i)) out.push(space);
+        continue;
       }
-    }
-    for (let i = from; i < children.length; i++) {
-      convert(children[i] as Node, target.children, inPre);
+      const value = trimTextLines ? trimEachLine(raw) : raw;
+      if (first) firstText(source, siblings, i, raw, value, out);
+      else laterText(siblings, i, raw, value, out);
+      first = false;
     }
   };
 
   // 最上層
-  const top = doc.children.map((node) =>
-    node.kind === "text"
-      ? { ...node, value: normalizeNewlines(node.value) }
-      : node,
-  );
-  const doctypeIndex = top.findIndex((node) => node.kind === "doctype");
+  const top = doc.children;
   const children: NormalizedNode[] = [];
   top.forEach((node, i) => {
-    if (node.kind === "text" && NEWLINE_ONLY.test(node.value)) {
-      // 開頭、doctype 之後（沒有 doctype 時 doctypeIndex + 1 也是 0）、元素或註解之後的換行丟掉
-      if (i === 0 || i === doctypeIndex + 1) return;
-      const prev = top[i - 1];
-      if (prev?.kind === "element" || prev?.kind === "comment") return;
+    if (node.kind !== "text") {
+      convert(node, children, false);
+      return;
     }
-    convert(node, children, false);
+    const raw = normalizeNewlines(node.value);
+    if (NEWLINE_ONLY.test(raw)) {
+      // 5.3.7 在開頭、doctype 之後、元素或註解之後明確丟掉，其他位置的也輸出不了任何行（頭尾的
+      // 空白行都去掉）。F2 #98：兩側是 inline 內容時輸出 `| `
+      if (keepSpace(top, i)) children.push(space);
+      return;
+    }
+    laterText(top, i, raw, raw, children);
   });
 
   for (let item = pending.pop(); item; item = pending.pop()) {

@@ -238,5 +238,6 @@ export function parseVue(source: string, options: ParseOptions): Document {
     children: convertChildren(root.children, options.decodeAttributes),
     attrNamesCaseInsensitive: false,
     trimTextLines: true,
+    whitespaceCondensed: true,
   };
 }

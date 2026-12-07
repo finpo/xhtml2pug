@@ -40,6 +40,18 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
       /<(pre|textarea|listing)[\s/>]/i.test(html) ||
       NON_ASCII_JS_SPACE.test(html),
   },
+  {
+    id: "F2",
+    description:
+      "#98：inline 內容之間的空白輸出成一個空白（`| ` 行、`|  x`、行尾空格）；block 元素開頭只有空白的同一行文字拿掉",
+    // F2 只會：多出只有 `| ` 的行、`|` 後面多一個空格、行尾多或少空白。兩邊都抹平後應該相同
+    normalize: (output) =>
+      output
+        .split("\n")
+        .filter((line) => !/^[ \t]*\| $/.test(line))
+        .map((line) => line.replace(/^([ \t]*\|) {2}/, "$1 ").trimEnd())
+        .join("\n"),
+  },
 ];
 
 /** 回傳能解釋這個差異的修正項目（多項時以 + 連接）；沒有任何一項能解釋時是 undefined */

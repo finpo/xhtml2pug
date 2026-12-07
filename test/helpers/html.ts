@@ -77,3 +77,13 @@ export function attrsOfFirst(
   const element = elementsOf(html).find((e) => e.tag === tag);
   return element && Object.fromEntries(element.attrs);
 }
+
+/**
+ * 只有 inline 內容時瀏覽器顯示的文字：文字內容的 ASCII 空白連在一起時算一個空格，頭尾的空白
+ * 不顯示（CSS white-space: normal 的近似；不處理 block 元素與 pre）。F2 #98 的驗收用
+ */
+export function visibleTextOf(html: string): string {
+  return textOf(html)
+    .replaceAll(/[\t\n\f\r ]+/g, " ")
+    .replace(/^ | $/g, "");
+}
