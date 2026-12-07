@@ -1,0 +1,72 @@
+import { convert } from "../main";
+
+/**
+ * vue parser 的一般屬性值照 HTML 規範解碼 entity（#56）。
+ *
+ * @vue/compiler-core 3.5.26 起用的 entities 7 有 bug：可以不加分號的舊式 entity
+ * （&not、&gt、&cent…）後面接英數字、再以非英數字、非 = 結束時，依規範不該解碼，
+ * 它卻會解碼，URL 的查詢字串很容易碰到（?q=1&notin&page=2）。
+ * 期望值是 vue 3.5.16（entities 4，符合規範）的實際輸出。
+ */
+const toPug = (html: string) =>
+  convert(html, { parser: "vue", bodyLess: true }).trimEnd();
+
+test.each([
+  [
+    `<a href="/search?q=1&notin&page=2">x</a>`,
+    `a(href="/search?q=1&notin&page=2") x`,
+  ],
+  [`<a href="/s?x=1&gtcc">x</a>`, `a(href="/s?x=1&gtcc") x`],
+  [`<img alt="&centerdot price">`, `img(alt="&centerdot price")`],
+])("被打斷的舊式 entity 不解碼：%s", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+test.each([
+  [`<p title="&amp; &copy; &#169; &#x26;">x</p>`, `p(title="& © © &") x`],
+  // 舊式 entity 後面接空白：照規範解碼
+  [`<p title="&copy 2013">x</p>`, `p(title="© 2013") x`],
+  // 後面接 = 不解碼
+  [`<p title="a&cent=b">x</p>`, `p(title="a&cent=b") x`],
+  // 數字參照後面接 = 照樣解碼（只有沒分號的具名 entity 才看後面的字），
+  // 代理字元換成 U+FFFD。html-entities 這兩處不符規範，所以沒用它
+  [`<p title="&#x80=&#xD800;&#65=">x</p>`, `p(title="€=�A=") x`],
+  [`<p title='&amp;x'>x</p>`, `p(title="&x") x`],
+  [`<p title=&amp;x>x</p>`, `p(title="&x") x`],
+  [`<p title="">x</p>`, `p(title="") x`],
+  [`<input disabled>`, `input(disabled)`],
+])("一般的 entity 照常解碼：%s", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+// 自己從原始字串解碼，就要補上 vue 解碼時順便做的事：class 的空白併成一個再 trim
+test.each([
+  [`<div class="a\n  b">x</div>`, `.a.b x`],
+  [`<div class="  a   b  ">x</div>`, `.a.b x`],
+  [`<p class=" a " id="i">x</p>`, `p#i.a x`],
+  [`<span class="a&amp;b  c">x</span>`, `span(class="a&b c") x`],
+  [`<div class="a\tb\r\nc">x</div>`, `.a.b.c x`],
+  // nbsp 不算 vue 的空白，不併；但 trim 會去掉頭尾的 nbsp
+  [`<div class="&nbsp;a">x</div>`, `.a x`],
+  // 只有 class 這樣處理
+  [`<div title="  a   b  ">x</div>`, `div(title="  a   b  ") x`],
+])("class 的空白照 vue 的規則合併：%j", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+test.each([
+  // v-pre 元素上，寫在 v-pre 前面的 directive 會被轉成一般屬性，
+  // 它的 value.loc.source 不含外層引號，值本身的引號不能被當成外層引號剝掉
+  [`<div :a='"q"' v-pre>x</div>`, `div(:a='"q"') x`],
+  [`<div :a="'q'" v-pre>x</div>`, `div(:a="'q'") x`],
+  [`<div title = "a">x</div>`, `div(title="a") x`],
+  [`<div title='"'>x</div>`, `div(title='"') x`],
+])("屬性值的引號：%s", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+test("directive 的值保留原樣，不解碼", () => {
+  expect(toPug(`<p :title="a &amp;&amp; b" @click="x &lt; 1">x</p>`)).toBe(
+    `p(:title="a &amp;&amp; b", @click="x &lt; 1") x`,
+  );
+});
