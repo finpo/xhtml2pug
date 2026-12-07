@@ -67,9 +67,14 @@ const parseText = (child: TextNode): Text => ({
   value: child.content.value.content,
 });
 
-const parseComment = (child: CommentNode): Comment => ({
+// hyntax 遇到沒結束的註解（少了 -->）時丟掉後面的內容，節點也沒有 value，原本讀
+// value.content 就丟 TypeError（#67）。照瀏覽器的做法，註解一路延伸到輸入結尾，
+// 內容從原始字串補回
+const parseComment = (child: CommentNode, html: string): Comment => ({
   node: Node.Comment,
-  value: child.content.value.content,
+  value:
+    child.content.value?.content ??
+    (child.content.end ? "" : html.slice(child.content.start.endPosition + 1)),
 });
 
 const parseDoctype = (child: DoctypeNode, decode: boolean): Doctype => ({
@@ -104,6 +109,7 @@ const parseTag = (
 // export 函式用到的別名留在型別檔裡，使用端會找不到 TreeConstructor
 export function convertHtmlAst(
   ast: TreeConstructor.AST,
+  html: string,
   decodeAttributes: boolean,
 ): Nodes[] {
   const deepConvert = (children: AnyNode[]): Nodes[] =>
@@ -114,7 +120,7 @@ export function convertHtmlAst(
       }
 
       if (isComment(child)) {
-        return acc.concat(parseComment(child));
+        return acc.concat(parseComment(child, html));
       }
 
       if (isDoctype(child)) {
@@ -141,12 +147,14 @@ export function convertHtmlAst(
       return acc;
     }, []);
 
-  return deepConvert(ast.content.children);
+  // 輸入只有 </、<p 這類沒結束的標籤時，hyntax 丟掉它們，document 連 children 都沒有（#67）
+  return deepConvert(ast.content.children ?? []);
 }
 
 export function buildHtmlAst(html: string, decodeAttributes: boolean) {
   return convertHtmlAst(
     constructTree(tokenize(html).tokens).ast,
+    html,
     decodeAttributes,
   );
 }
