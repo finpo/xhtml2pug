@@ -87,7 +87,14 @@ console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
 // 用 stream 的模組，套件一載入就壞（#70）
 test("dist 不從 hyntax 的進入點匯入", () => {
   const dist = fs.readFileSync(
-    path.join(workDir, "node_modules", "@finpo", "xhtml2pug", "dist", "main.js"),
+    path.join(
+      workDir,
+      "node_modules",
+      "@finpo",
+      "xhtml2pug",
+      "dist",
+      "main.js",
+    ),
     "utf-8",
   );
   const hyntaxImports = [...dist.matchAll(/\bfrom\s+"(hyntax[^"]*)"/g)]
