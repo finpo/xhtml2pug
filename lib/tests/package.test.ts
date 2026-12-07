@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from "child_process";
+import { execFileSync, execSync, spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -10,7 +10,11 @@ import path from "path";
  * `import` 這個套件就失敗，TypeScript 也找不到型別。
  *
  * 暫存專案放在 repo 的 node_modules 底下：套件的 dependencies 往上層找，
- * 會找到 repo 已經裝好的那份，不用再從 registry 安裝。
+ * 會找到 repo 已經裝好的那份，不用再從 registry 安裝。代價是 devDependencies
+ * 也找得到，dist 誤用了只在 devDependencies 的套件時，這裡抓不到。
+ *
+ * 這裡會重新 build，覆寫 dist/：發佈 workflow 在 test 之後 publish，發佈出去的
+ * dist 就是這次 build 的產物。
  */
 const root = path.resolve(__dirname, "../..");
 const workDir = path.join(root, "node_modules", ".cache", "package-test");
@@ -80,38 +84,45 @@ test("CLI 從 stdin 讀 HTML", () => {
   expect(node([bin, "--bodyLess"], html)).toBe(expected);
 });
 
+// .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
 test.each([
-  ["bundler", "esnext"],
-  ["node16", "node16"],
-  ["nodenext", "nodenext"],
-])("TypeScript moduleResolution: %s 找得到型別", (moduleResolution, module) => {
-  // convert(1) 那行確認拿到的是真的型別：型別落成 any 時，沒用到的 expect-error 反而會報錯
-  const source = `import { convert } from "@finpo/xhtml2pug";
+  ["bundler", "esnext", "mts"],
+  ["node16", "node16", "mts"],
+  ["nodenext", "nodenext", "mts"],
+  ["nodenext", "nodenext", "cts"],
+])(
+  "TypeScript moduleResolution %s、module %s、.%s 檔找得到型別",
+  (moduleResolution, module, ext) => {
+    // convert(1) 那行確認拿到的是真的型別：型別落成 any 時，沒用到的 expect-error 反而會報錯
+    const source = `import { convert } from "@finpo/xhtml2pug";
 const pug: string = convert("<p>hi</p>", { bodyLess: true });
 // @ts-expect-error 第一個參數要是字串
 convert(1);
 export { pug };
 `;
-  const file = `${moduleResolution}.mts`;
-  fs.writeFileSync(path.join(workDir, file), source);
+    const file = `${moduleResolution}.${ext}`;
+    fs.writeFileSync(path.join(workDir, file), source);
 
-  const args = [
-    tsc,
-    "--noEmit",
-    "--strict",
-    "--skipLibCheck",
-    "--module",
-    module,
-    "--moduleResolution",
-    moduleResolution,
-    file,
-  ];
-  let output = "";
-  try {
-    node(args);
-  } catch (err) {
-    output = String((err as { stdout?: string }).stdout ?? err);
-  }
+    const result = spawnSync(
+      process.execPath,
+      [
+        tsc,
+        "--noEmit",
+        "--strict",
+        "--skipLibCheck",
+        "--module",
+        module,
+        "--moduleResolution",
+        moduleResolution,
+        file,
+      ],
+      { cwd: workDir, encoding: "utf-8" },
+    );
 
-  expect(output).toBe("");
-});
+    // 結束碼與 stderr 都要看：tsc 沒跑起來時只寫 stderr，只看 stdout 會誤判通過
+    expect({
+      status: result.status,
+      output: `${result.stdout}${result.stderr}`,
+    }).toEqual({ status: 0, output: "" });
+  },
+);
