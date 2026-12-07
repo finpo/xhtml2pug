@@ -1,3 +1,5 @@
+import pug from "pug";
+
 import { convert } from "../main";
 
 /**
@@ -78,4 +80,43 @@ test("directive 的值保留原樣，不解碼", () => {
   expect(toPug(`<p :title="a &amp;&amp; b" @click="x &lt; 1">x</p>`)).toBe(
     `p(:title="a &amp;&amp; b", @click="x &lt; 1") x`,
   );
+});
+
+/**
+ * unescapedAttributes（!=）時 Pug 原樣輸出屬性值，所以保留原始字串、不解碼，與 html parser
+ * 相同（#73）。原本先解碼再原樣輸出，&amp;lt; 會變成 <，值與原 HTML 不同。
+ */
+describe("unescapedAttributes", () => {
+  const toUnescapedPug = (html: string) =>
+    convert(html, {
+      parser: "vue",
+      bodyLess: true,
+      unescapedAttributes: true,
+    }).trimEnd();
+
+  test.each([
+    [`<a title="&amp;lt;b&amp;gt;">x</a>`, `a(title!="&amp;lt;b&amp;gt;") x`],
+    [`<a href="?a=1&amp;b=2">x</a>`, `a(href!="?a=1&amp;b=2") x`],
+    [`<p title="&copy; &#169;">x</p>`, `p(title!="&copy; &#169;") x`],
+    // 值裡的 " 照 unescapedAttributes 的規則寫成 &quot;
+    [`<p title='say "hi"'>x</p>`, `p(title!="say &quot;hi&quot;") x`],
+    // 不解碼就不會碰到 entities 6 的溢位（#62）
+    [
+      `<p title="&#${"0".repeat(320)}65;">x</p>`,
+      `p(title!="&#${"0".repeat(320)}65;") x`,
+    ],
+  ])("保留原始字串：%s", (html, expected) => {
+    expect(toUnescapedPug(html)).toBe(expected);
+  });
+
+  test.each([
+    [`<a title="&amp;lt;b&amp;gt;" href="?a=1&amp;b=2">x</a>`],
+    [`<p title="&copy; &quot;q&quot;" data-x="1 &lt; 2">x</p>`],
+  ])("render 後與原 HTML 相同：%s", (html) => {
+    expect(pug.render(toUnescapedPug(html))).toBe(html);
+  });
+
+  test("class 的空白照樣合併，可以寫成 .a.b", () => {
+    expect(toUnescapedPug(`<p class="a\n  b">x</p>`)).toBe(`p.a.b x`);
+  });
 });
