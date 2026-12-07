@@ -59,7 +59,49 @@ const dataState = (position: number): Tokenizer.State => ({
   caretPosition: position,
 });
 
-export function tokenizeHtml(html: string): Token[] {
+// hyntax 在標籤裡只把空白、\n、\t 當成分隔，不認得 CR（瀏覽器解析前會把 CR 換成 LF，在這些位置
+// 就是空白），CRLF 換行的檔案（例如 Prettier 格式化後用 CRLF 存）會碰到（#74）：
+// - 結束標籤：hyntax 用 /^<\/((?:.|\n)*)>$/ 取名稱，. 不含 CR、LS、PS，丟「Unable to parse close
+//   tag name」。換成空白，照 hyntax trim 名稱的做法處理。LS、PS 瀏覽器會當成名稱的一部分（結束
+//   標籤對不上而被忽略），但實際 HTML 幾乎不會出現，當成空白比較接近原意
+// - 屬性名稱：行尾的 CR 被當成名稱的一部分（checked\r），屬性之間的 CR 自成一個名稱；compile-attrs
+//   丟掉含控制字元的名稱，行尾的布林屬性就悄悄消失。去掉前後的 CR，只剩空字串的略過：token 流
+//   就和 LF 換行時相同（<a b \r\n= "x"> 的 = 接到 b 上，與瀏覽器一致）
+// - 未加引號的屬性值：行尾的 CR 被當成值的一部分（type=text\r），去掉
+// 加引號的屬性值裡的 CR 刻意原樣保留（render 後一字不差，見 README 的 Escaping）
+const normalizeTagTokens = (tokens: Token[]): Token[] => {
+  const result: Token[] = [];
+  tokens.forEach((token, i) => {
+    const replace = (content: string) =>
+      result.push(content === token.content ? token : { ...token, content });
+
+    switch (token.type) {
+      case "token:close-tag":
+        replace(token.content.replace(/[\r\u2028\u2029]/g, " "));
+        return;
+      case "token:attribute-key": {
+        const key = token.content.replace(/^\r+|\r+$/g, "");
+        if (key !== "") replace(key);
+        return;
+      }
+      case "token:attribute-value":
+        if (tokens[i - 1]?.type === "token:attribute-assignment") {
+          replace(token.content.replace(/\r+$/, ""));
+          return;
+        }
+        result.push(token);
+        return;
+      default:
+        result.push(token);
+    }
+  });
+  return result;
+};
+
+export const tokenizeHtml = (html: string): Token[] =>
+  normalizeTagTokens(tokenizeWithComments(html));
+
+function tokenizeWithComments(html: string): Token[] {
   const tokens: Token[] = [];
   let state = dataState(0);
   let position = 0;
