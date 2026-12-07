@@ -31,9 +31,6 @@
     "html2pug",
     "convert html to pug"
   ],
-  "engines": {
-    "node": ">=22.12.0"
-  },
   "scripts": {
     "watch": "parcel watch",
     "build": "parcel build",

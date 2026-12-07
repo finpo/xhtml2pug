@@ -11,7 +11,7 @@ and there are some bug issues that make it difficult to use
 therefore fork to fix related issues
 
 Converts **HTML** and **Vue** like syntax to **Pug** templating language.  
-Requires Node.js `22.12` or higher.
+Requires Node.js `20.19` or `22.12` and higher. Node.js 20 is end-of-life; CI tests Node.js 22, 24 and 26.
 
 Turns this
 
@@ -57,10 +57,10 @@ npm install @finpo/xhtml2pug
 
 ### CLI
 
-Accept input from a file or stdin and write to stdout:
+Reads HTML from stdin (redirect a file with `<`) and writes Pug to stdout:
 
 ```bash
-# choose a file
+# from a file
 xhtml2pug < example.html
 
 # use pipe
@@ -113,6 +113,8 @@ const pug = convert(html, { symbol: '\t' });
 `convert(html: string, options?: Partial<PublicOptions>): string`
 
 Two defaults differ from the CLI: `attrComma` and `doubleQuotes` are `true` in the API and `false` in the CLI.
+
+`PublicOptions` is not exported. To type an options object, use `Parameters<typeof convert>[1]`.
 
 ```ts
 interface PublicOptions {
