@@ -72,6 +72,10 @@ const encodeText = (text: string) =>
     )
     .join("");
 
+// 文字（以及 script / style 的內容、多行註解）裡的 #{…}、!{…}、#[…] 刻意不跳脫，
+// 輸出的 Pug render 時仍是插值。README 的 Escaping 一節已寫明由呼叫端在轉換前處理；
+// 改成預設跳脫會改變輸出，也會破壞刻意在 HTML 裡寫 Pug 插值當樣板的用法（#65）。
+// 要改的話：預設跳脫並提供關閉的選項（發 major），或加選項、預設不跳脫
 const compileText = (node: Text, options: CompileOptions) => {
   const resultText = node.value
     .split("\n")
