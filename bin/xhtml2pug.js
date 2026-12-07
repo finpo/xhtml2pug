@@ -83,11 +83,14 @@ async function init() {
       type: "boolean"
     })
     // 0、負數、小數、非數字（yargs 轉成 NaN）會讓縮排變空字串（輸出的結構錯掉）
-    // 或讓 " ".repeat() 丟出 RangeError（#61）
-    .check(({ spaces }) =>
-      Number.isInteger(spaces) && spaces > 0
+    // 或讓 " ".repeat() 丟出 RangeError（#61）。用 --tabs 時用不到 spaces，不檢查。
+    // 訊息帶上收到的值：重複給 -s 時 yargs 會變成陣列，只說「要正整數」會讓人困惑
+    .check(({ spaces, tabs }) =>
+      tabs || (Number.isInteger(spaces) && spaces > 0)
         ? true
-        : "--spaces must be a positive integer",
+        : `--spaces must be a positive integer (got ${
+            Array.isArray(spaces) ? JSON.stringify(spaces) : String(spaces)
+          })`,
     )
     .command("$0")
     .example("$0 -s 4 < index.html", "write to stdout")
