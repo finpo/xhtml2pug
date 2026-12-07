@@ -10,10 +10,11 @@ on:
       - main
 permissions:
   contents: read
-# PR 推新 commit 時取消舊的檢查；main 上每個 commit 都要有結果，不取消
+# PR 推新 commit 時取消舊的檢查。main 上每個 commit 各自一組，不會被後面的 push 取消
+# （同一組只能有一個在排隊，只靠 cancel-in-progress: false 的話，連續 push 三次中間那次仍會被取消）
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
