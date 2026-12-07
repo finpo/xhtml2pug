@@ -50,6 +50,11 @@ test.each([
     `<body class="a"><p>x</p></body><body class="b"><p>y</p></body>`,
     `html\n  body.a\n    p x\n    p y`,
   ],
+  // 後面 body 的屬性：第一個 body 沒有的補上，已有的以第一個為準（瀏覽器的做法）
+  [
+    `<body class="a"><p>x</p></body><body class="b" id="second" onload="init()"><p>y</p></body>`,
+    `html\n  body#second.a(onload="init()")\n    p x\n    p y`,
+  ],
   [
     `<head><title>t</title></head><head><meta charset="utf-8"></head><p>a</p>`,
     `html\n  head\n    title t\n  body\n    meta(charset="utf-8")\n    p a`,
@@ -71,6 +76,13 @@ test.each([
   [`<p>a</p><!DOCTYPE html>`, `html\n  body\n    p a\n    doctype html`],
 ])("doctype 附近：%j", (html, expected) => {
   expect(toPug(html)).toBe(expected);
+});
+
+test("開頭的 BOM 不算 doctype 前面的內容", () => {
+  const bom = String.fromCharCode(0xfeff);
+  expect(toPug(`${bom}<!DOCTYPE html><p>a</p>`)).toBe(
+    `doctype html\nhtml\n  body\n    p a`,
+  );
 });
 
 test("最上層只有 NBSP 的文字是內容，不當成空白丟掉", () => {

@@ -78,8 +78,17 @@ export const wrapIntoBase = (nodes: Nodes[]): Nodes[] => {
   const before = contents(0, bodyIndex);
   const after = contents(bodyIndex + 1, rest.length);
 
+  // 多個 body 合成一個時，後面 body 的屬性接在後面：compile-attrs 的 dedupeAttrs 保留第一個
+  // 出現的同名屬性，結果就和瀏覽器相同（第一個 body 已有的以它為準，沒有的補上）
+  const extraBodyAttrs = rest
+    .filter((node): node is Tag => isTopLevelTag("body")(node) && node !== body)
+    .flatMap((node) => node.attrs);
   const bodyTag = body
-    ? { ...body, children: [...before, ...body.children, ...after] }
+    ? {
+        ...body,
+        attrs: [...body.attrs, ...extraBodyAttrs],
+        children: [...before, ...body.children, ...after],
+      }
     : before.length > 0
       ? createTag("body", before)
       : undefined;
