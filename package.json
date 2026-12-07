@@ -40,13 +40,14 @@
     "test": "jest"
   },
   "devDependencies": {
-    "@parcel/config-default": "^2.15.2",
-    "@parcel/core": "^2.15.2",
-    "@parcel/packager-ts": "^2.15.2",
-    "@parcel/transformer-typescript-tsc": "^2.15.2",
-    "@parcel/transformer-typescript-types": "^2.15.2",
+    "@parcel/config-default": "^2.16.4",
+    "@parcel/core": "^2.16.4",
+    "@parcel/packager-ts": "^2.16.4",
+    "@parcel/transformer-typescript-tsc": "^2.16.4",
+    "@parcel/transformer-typescript-types": "^2.16.4",
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.0.3",
+    "@types/node": "^22.20.7",
+    "@types/pug": "^2.0.10",
     "@typescript-eslint/eslint-plugin": "^8.34.1",
     "@typescript-eslint/parser": "^8.34.1",
     "eslint": "^9.29.0",
@@ -55,12 +56,12 @@
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-node": "^11.1.0",
     "eslint-plugin-promise": "^7.2.1",
-    "jest": "^30.0.0",
-    "parcel": "^2.15.2",
-    "prettier": "^3.5.3",
+    "jest": "^30.5.2",
+    "parcel": "^2.16.4",
+    "prettier": "^3.10.2",
     "pug": "^3.0.4",
-    "ts-jest": "^29.4.0",
-    "typescript": "^5.8.3"
+    "ts-jest": "^29.4.15",
+    "typescript": "^6.0.3"
   },
   "dependencies": {
     "@vue/compiler-dom": "^3.5.47",

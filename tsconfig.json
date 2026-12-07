@@ -1,5 +1,13 @@
 {
   "compilerOptions": {
+    // engines 是 Node 22.12 以上，ES2023 都支援。TS 6 不指定 target 時預設 ES2025
+    "target": "ES2023",
+    // TS 6 起 strict 預設就是開的，寫明避免依賴預設值
+    "strict": true,
+    // Parcel 的 @parcel/transformer-typescript-types 產生 .d.ts 時，內部用了 TS 6 棄用的
+    // outFile 與 moduleResolution=node10（不是這裡的設定），沒有這行 build 會一直警告。
+    // 要升 TS 7 前得先換掉產生型別的方式
+    "ignoreDeprecations": "6.0",
     "esModuleInterop": true,
     "isolatedModules": true,
     "types": ["node", "jest"],
