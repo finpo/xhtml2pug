@@ -82,6 +82,13 @@ async function init() {
       desc: "Output attributes in unescaped (!=) format",
       type: "boolean"
     })
+    // 0、負數、小數、非數字（yargs 轉成 NaN）會讓縮排變空字串（輸出的結構錯掉）
+    // 或讓 " ".repeat() 丟出 RangeError（#61）
+    .check(({ spaces }) =>
+      Number.isInteger(spaces) && spaces > 0
+        ? true
+        : "--spaces must be a positive integer",
+    )
     .command("$0")
     .example("$0 -s 4 < index.html", "write to stdout")
     .example("$0 -s 4 < index.html > index.pug", "write to file")
@@ -127,7 +134,14 @@ async function init() {
     const result = convert(html, options);
     console.log(result);
   } catch (err) {
-    console.error(err);
+    // parser 對輸入丟出的錯誤（有 loc）只印一行訊息與位置：整個錯誤物件有 loc、stack
+    // 等 1.6 KB，使用者要的只是哪裡錯（#61）。其他錯誤可能是 bug，照舊印出 stack
+    const start = err?.loc?.start;
+    console.error(
+      start
+        ? `xhtml2pug: ${err.message} (line ${start.line}, column ${start.column})`
+        : err,
+    );
     // 只印錯誤的話結束碼是 0，腳本與 CI 會當成成功（> out.pug 一樣會留下空檔，但呼叫端偵測得到失敗）（#54）
     process.exitCode = 1;
   }
