@@ -59,7 +59,21 @@ const dataState = (position: number): Tokenizer.State => ({
   caretPosition: position,
 });
 
-export function tokenizeHtml(html: string): Token[] {
+// hyntax 用 /^<\/((?:.|\n)*)>$/ 取結束標籤的名稱再 trim，. 不含 CR、LS、PS（JS 的換行字元），
+// 結束標籤裡有這些字就丟「Unable to parse close tag name」（#74；Prettier 格式化成 </span\n>
+// 的寫法，檔案用 CRLF 存就會碰到）。換成空白，照 hyntax trim 名稱的做法處理：瀏覽器解析前把
+// CR 換成 LF，在結束標籤裡就是空白，結果相同。LS、PS 瀏覽器會當成名稱的一部分（結束標籤對不上
+// 而被忽略），但實際 HTML 幾乎不會出現，當成空白比較接近原意。
+// 只改結束標籤：屬性值裡的 CR 刻意原樣保留（render 後一字不差，見 README 的 Escaping）
+const normalizeCloseTag = (token: Token): Token =>
+  token.type === "token:close-tag" && /[\r\u2028\u2029]/.test(token.content)
+    ? { ...token, content: token.content.replace(/[\r\u2028\u2029]/g, " ") }
+    : token;
+
+export const tokenizeHtml = (html: string): Token[] =>
+  tokenizeComments(html).map(normalizeCloseTag);
+
+function tokenizeComments(html: string): Token[] {
   const tokens: Token[] = [];
   let state = dataState(0);
   let position = 0;
