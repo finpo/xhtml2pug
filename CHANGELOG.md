@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [5.3.6](https://github.com/finpo/xhtml2pug/compare/v5.3.5...v5.3.6) (2026-12-07)
+
+
+### Bug Fixes
+
+* html parser 的屬性值照 HTML 規範解碼 entity，Pug 不再重複跳脫 ([0ca35f3](https://github.com/finpo/xhtml2pug/commit/0ca35f3c12d3e98d2aa496736a0b5dbd945e13fb)), closes [#64](https://github.com/finpo/xhtml2pug/issues/64)
+* html parser 的註解照瀏覽器的規則結束，不完整的輸入不再丟 TypeError ([#78](https://github.com/finpo/xhtml2pug/issues/78)) ([c12f0d7](https://github.com/finpo/xhtml2pug/commit/c12f0d7e10e0d13cee10a32078603836052bf054)), closes [#67](https://github.com/finpo/xhtml2pug/issues/67)
+* 不從 hyntax 進入點匯入，瀏覽器（Vite 等）載入不再丟錯 ([#71](https://github.com/finpo/xhtml2pug/issues/71)) ([ddea89d](https://github.com/finpo/xhtml2pug/commit/ddea89df0c0cfed932cbd5a02784c9e2e1f4afa3)), closes [#70](https://github.com/finpo/xhtml2pug/issues/70)
+
 ## [5.3.5](https://github.com/finpo/xhtml2pug/compare/v5.3.4...v5.3.5) (2026-12-07)
 
 
