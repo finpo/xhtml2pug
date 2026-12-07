@@ -14,6 +14,7 @@ import type { TreeConstructor } from "hyntax";
 import constructTree from "hyntax/lib/construct-tree.js";
 import tokenize from "hyntax/lib/tokenize.js";
 
+import { decodeAttributeValue } from "../entities";
 import {
   Comment,
   Doctype,
@@ -45,12 +46,19 @@ const isScript = (child: AnyNode): child is ScriptNode =>
 const isStyle = (child: AnyNode): child is StyleNode =>
   child.nodeType === "style";
 
-const parseAttrs = (attrs: TagAttribute[] = []) =>
+// hyntax 給的是屬性值的原始字串（含 entity）。Pug 預設會跳脫屬性值，原樣交給它的話
+// &amp; 會被再跳脫一次（href="?a=1&amp;b=2" render 成 &amp;amp;，連結壞掉，#64），所以先照
+// HTML 規範解碼。unescapedAttributes（!=）時 Pug 原樣輸出，原始字串本來就對，不解碼
+const parseAttrs = (attrs: TagAttribute[] = [], decode: boolean) =>
   attrs.map((attr) => {
     if (!attr.key) {
       return { key: attr.value?.content ?? "" };
     }
-    return { key: attr.key.content, value: attr.value?.content };
+    const value = attr.value?.content;
+    return {
+      key: attr.key.content,
+      value: decode && value !== undefined ? decodeAttributeValue(value) : value,
+    };
   });
 
 const parseText = (child: TextNode): Text => ({
@@ -63,33 +71,40 @@ const parseComment = (child: CommentNode): Comment => ({
   value: child.content.value.content,
 });
 
-const parseDoctype = (child: DoctypeNode): Doctype => ({
+const parseDoctype = (child: DoctypeNode, decode: boolean): Doctype => ({
   node: Node.Doctype,
-  attrs: parseAttrs(child.content.attributes as never),
+  attrs: parseAttrs(child.content.attributes as never, decode),
 });
 
-const parseScript = (child: ScriptNode): Script => ({
+const parseScript = (child: ScriptNode, decode: boolean): Script => ({
   node: Node.Script,
-  attrs: parseAttrs(child.content.attributes),
+  attrs: parseAttrs(child.content.attributes, decode),
   value: child.content.value?.content ?? "",
 });
 
-const parseStyle = (child: StyleNode): Style => ({
+const parseStyle = (child: StyleNode, decode: boolean): Style => ({
   node: Node.Style,
-  attrs: parseAttrs(child.content.attributes),
+  attrs: parseAttrs(child.content.attributes, decode),
   value: child.content.value?.content ?? "",
 });
 
-const parseTag = (child: TagNode, children: Array<Tag | Text>): Tag => ({
+const parseTag = (
+  child: TagNode,
+  children: Array<Tag | Text>,
+  decode: boolean
+): Tag => ({
   node: Node.Tag,
-  attrs: parseAttrs(child.content.attributes),
+  attrs: parseAttrs(child.content.attributes, decode),
   name: child.content.name,
   children,
 });
 
 // 不用 import AST = TreeConstructor.AST 的別名：Parcel 產生 dist/types.d.ts 時會把
 // export 函式用到的別名留在型別檔裡，使用端會找不到 TreeConstructor
-export function convertHtmlAst(ast: TreeConstructor.AST): Nodes[] {
+export function convertHtmlAst(
+  ast: TreeConstructor.AST,
+  decodeAttributes: boolean
+): Nodes[] {
   const deepConvert = (children: AnyNode[]): Nodes[] =>
     children.reduce<Nodes[]>((acc, child) => {
       if (isText(child)) {
@@ -102,21 +117,23 @@ export function convertHtmlAst(ast: TreeConstructor.AST): Nodes[] {
       }
 
       if (isDoctype(child)) {
-        return acc.concat(parseDoctype(child));
+        return acc.concat(parseDoctype(child, decodeAttributes));
       }
 
       if (isScript(child)) {
-        return acc.concat(parseScript(child));
+        return acc.concat(parseScript(child, decodeAttributes));
       }
 
       if (isStyle(child)) {
-        return acc.concat(parseStyle(child));
+        return acc.concat(parseStyle(child, decodeAttributes));
       }
 
       /* istanbul ignore else */
       if (isTag(child)) {
         const children = deepConvert(child.content.children ?? []);
-        return acc.concat(parseTag(child, children as Array<Tag | Text>));
+        return acc.concat(
+          parseTag(child, children as Array<Tag | Text>, decodeAttributes)
+        );
       }
 
       /* istanbul ignore next */
@@ -126,6 +143,9 @@ export function convertHtmlAst(ast: TreeConstructor.AST): Nodes[] {
   return deepConvert(ast.content.children);
 }
 
-export function buildHtmlAst(html: string) {
-  return convertHtmlAst(constructTree(tokenize(html).tokens).ast);
+export function buildHtmlAst(html: string, decodeAttributes: boolean) {
+  return convertHtmlAst(
+    constructTree(tokenize(html).tokens).ast,
+    decodeAttributes
+  );
 }
