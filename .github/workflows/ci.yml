@@ -35,5 +35,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # ts-jest（isolatedModules）與 Parcel 都只轉譯、不檢查型別，型別錯誤只有這一步擋得下來
+      - run: pnpm typecheck
       - run: pnpm run build
       - run: pnpm test
