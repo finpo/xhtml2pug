@@ -10,9 +10,10 @@ on:
       - main
 permissions:
   contents: read
+# PR 推新 commit 時取消舊的檢查；main 上每個 commit 都要有結果，不取消
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
