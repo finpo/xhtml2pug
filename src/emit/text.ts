@@ -54,8 +54,16 @@ export function emitText(
     return;
   }
   // 5.3.7 把整段（含縮排與 `| `）一起編碼；縮排與 `| ` 只有在縮排字元本身是 & < > " ' 時才受影響
-  const prefix = textContent(indent, options) + "| ";
-  for (const line of node.lines) out.push(prefix + textContent(line, options));
+  const pipe = textContent(indent, options) + "|";
+  for (const line of node.lines) {
+    // pre 的空行寫成單獨的 `|`：Pug 把 `| `（後面有空白、沒有字）render 成一個空白，
+    // 原樣輸出的內容會多出空白（F1）。其他地方照 5.3.7 寫成 `| `
+    out.push(
+      line === "" && node.ws === "pre"
+        ? pipe
+        : `${pipe} ${textContent(line, options)}`,
+    );
+  }
 }
 
 /** 註解：單行 `// x`，多行時內容寫在 `//` 底下的區塊（RULE-024） */

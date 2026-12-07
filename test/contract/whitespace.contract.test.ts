@@ -131,7 +131,7 @@ describe("RULE-027: 多行文字轉成 piped 行並修剪空白（6.0：pre / te
     expect(textOfFirst(renderPug(pug), "pre")).toBe("a\nb");
   });
 
-  it.fails.each(verbatim)(
+  it.each(verbatim)(
     "RULE-027 F1 #99 [6.0] html parser：%s 的文字 render 後與原文相同",
     (tag, html) => {
       const rendered = renderPug(convert(html, BODYLESS));
@@ -139,22 +139,19 @@ describe("RULE-027: 多行文字轉成 piped 行並修剪空白（6.0：pre / te
     },
   );
 
-  it.fails(
-    "RULE-027 F1 #99 [6.0] vue parser：pre 的文字 render 後與原文相同",
-    () => {
-      const html = verbatim[0][1];
-      const rendered = renderPug(
-        convert(html, { bodyLess: true, parser: "vue" }),
-      );
-      expect(textOfFirst(rendered, "pre")).toBe(textOfFirst(html, "pre"));
-    },
-  );
+  it("RULE-027 F1 #99 [6.0] vue parser：pre 的文字 render 後與原文相同", () => {
+    const html = verbatim[0][1];
+    const rendered = renderPug(
+      convert(html, { bodyLess: true, parser: "vue" }),
+    );
+    expect(textOfFirst(rendered, "pre")).toBe(textOfFirst(html, "pre"));
+  });
 
   it("RULE-027 [5.3.7] 舊行為：多行文字逐行 trim 時連 NBSP 一起拿掉", () => {
     expect(reference("<p>\n a \nb</p>", BODYLESS)).toBe("p\n  | a\n  | b\n");
   });
 
-  it.fails("RULE-027 F1 #99 [6.0] trim 只去 ASCII 空白，NBSP 是內容", () => {
+  it("RULE-027 F1 #99 [6.0] trim 只去 ASCII 空白，NBSP 是內容", () => {
     expect(convert("<p>\n a \nb</p>", BODYLESS)).toBe("p\n  |  a \n  | b\n");
   });
 });

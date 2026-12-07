@@ -42,6 +42,14 @@ const NEWLINE_ONLY = /^\n[ \t]*$/;
 const normalizeNewlines = (value: string): string =>
   value.includes("\r") ? value.replace(/\r\n?/g, "\n") : value;
 
+/**
+ * 只去 ASCII 空白（HTML 的空白：TAB、LF、FF、CR、SPACE）。NBSP 這類字元是內容（#99，F1）：
+ * 5.3.7 用 String#trim，只有 NBSP 的文字節點整個消失（`<b>a</b>&nbsp;<i>b</i>` 顯示成 ab）
+ */
+const ASCII_SPACE_EDGES = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
+const trimAscii = (value: string): string =>
+  value.replace(ASCII_SPACE_EDGES, "");
+
 /** `|` 行的內容：去掉頭尾的空白行，每行 trim（preserveWhitespace 時不 trim） */
 const pipeLines = (value: string, preserve: boolean): string[] => {
   const lines = value.split("\n");
@@ -49,11 +57,24 @@ const pipeLines = (value: string, preserve: boolean): string[] => {
   const out: string[] = [];
   for (let i = 0; i <= last; i++) {
     const line = lines[i] as string;
-    if ((i === 0 || i === last) && line.trim() === "") continue;
-    out.push(preserve ? line : line.trim());
+    if ((i === 0 || i === last) && trimAscii(line) === "") continue;
+    out.push(preserve ? line : trimAscii(line));
   }
   return out;
 };
+
+/**
+ * pre / textarea / listing 裡的文字原樣輸出（#99，F1）：每一行照寫，頭尾的空白行也留著。
+ * Pug 把相鄰的 `|` 行用換行接起來，render 後與原文相同
+ */
+const preText = (value: string): NormalizedText => ({
+  kind: "text",
+  ws: "pre",
+  sameLine: false,
+  value,
+  lines: value.split("\n"),
+  emptyLine: false,
+});
 
 const rawLines = (value: string): string[] =>
   value === ""
@@ -93,13 +114,19 @@ export function normalizeWhitespace(
     emptyLine,
   });
 
-  // 元素的子節點在走到它時才處理（明確的堆疊，深層巢狀不會堆疊溢位）
-  const pending: Array<readonly [Element, MutableElement]> = [];
+  // 元素的子節點在走到它時才處理（明確的堆疊，深層巢狀不會堆疊溢位）。
+  // 第三個值：這個元素本身或祖先是 pre / textarea / listing
+  const pending: Array<readonly [Element, MutableElement, boolean]> = [];
 
-  const convert = (node: Node, out: NormalizedNode[]): void => {
+  const convert = (node: Node, out: NormalizedNode[], inPre: boolean): void => {
     switch (node.kind) {
       case "text": {
-        const text = blockText(normalizeNewlines(node.value), false);
+        const value = normalizeNewlines(node.value);
+        if (inPre) {
+          out.push(preText(value));
+          break;
+        }
+        const text = blockText(value, false);
         if (text.lines.length > 0) out.push(text);
         break;
       }
@@ -122,13 +149,17 @@ export function normalizeWhitespace(
           children: [],
         };
         out.push(target);
-        pending.push([node, target]);
+        pending.push([node, target, inPre || PRE_ELEMENTS.has(node.name)]);
         break;
       }
     }
   };
 
-  const fillChildren = (source: Element, target: MutableElement): void => {
+  const fillChildren = (
+    source: Element,
+    target: MutableElement,
+    inPre: boolean,
+  ): void => {
     const children: Node[] = [];
     for (const child of source.children) {
       if (child.kind !== "text") {
@@ -136,14 +167,15 @@ export function normalizeWhitespace(
         continue;
       }
       let value = normalizeNewlines(child.value);
-      if (NEWLINE_ONLY.test(value)) continue;
-      if (trimTextLines) {
+      // pre 裡元素之間的換行是內容（#99：有語法上色的程式碼區塊就是這種結構）
+      if (!inPre && NEWLINE_ONLY.test(value)) continue;
+      if (trimTextLines && !inPre) {
         value = value.includes("\n")
           ? value
               .split("\n")
-              .map((line) => line.trim())
+              .map((line) => trimAscii(line))
               .join("\n")
-          : value.trim();
+          : trimAscii(value);
       }
       children.push(value === child.value ? child : { kind: "text", value });
     }
@@ -153,7 +185,9 @@ export function normalizeWhitespace(
     if (first?.kind === "text") {
       from = 1;
       if (first.value.includes("\n")) {
-        const text = blockText(first.value, true);
+        const text = inPre
+          ? preText(first.value)
+          : blockText(first.value, true);
         target.children.push(text);
       } else {
         target.children.push({
@@ -167,7 +201,7 @@ export function normalizeWhitespace(
       }
     }
     for (let i = from; i < children.length; i++) {
-      convert(children[i] as Node, target.children);
+      convert(children[i] as Node, target.children, inPre);
     }
   };
 
@@ -186,11 +220,11 @@ export function normalizeWhitespace(
       const prev = top[i - 1];
       if (prev?.kind === "element" || prev?.kind === "comment") return;
     }
-    convert(node, children);
+    convert(node, children, false);
   });
 
   for (let item = pending.pop(); item; item = pending.pop()) {
-    fillChildren(item[0], item[1]);
+    fillChildren(item[0], item[1], item[2]);
   }
 
   return { children, attrNamesCaseInsensitive: doc.attrNamesCaseInsensitive };

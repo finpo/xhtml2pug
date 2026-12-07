@@ -2,8 +2,13 @@
 //
 // - Phase 1～3：與 5.3.7 逐案相同，這個清單必須是空的。唯一例外是 SEC-010（5.3.7 丟例外，
 //   沒有輸出可以比），由 parity.ts 直接處理。
-// - Phase 4：每一項刻意修正（F1～F8）一個 commit，並在這裡註冊一個分類函式。比對時出現任何
-//   分類不了的差異，測試就失敗。差異以「修正項目」為單位列進 APPROVED_DIFFERENCES.md。
+// - Phase 4：每一項刻意修正（F1～F8）一個 commit，並在這裡註冊。比對時出現任何分類不了的差異，
+//   測試就失敗。差異以「修正項目」為單位列進 APPROVED_DIFFERENCES.md。
+//
+// 每一項用兩種方式說明差異（可以只有一種）：
+// - affects：輸入含有這項修正會影響的寫法（例如 pre 元素）。粗略但不會漏
+// - normalize：把這項修正造成的輸出差異抹平（兩邊都套用）；套用後相同，就是這項修正造成的
+// 一個案例可能同時受好幾項修正影響：先看 affects，再依序套用所有 normalize。
 
 export interface ParityCase {
   readonly html: string;
@@ -18,13 +23,39 @@ export interface ApprovedDifference {
   /** 修正項目，例如 "F1"（#99 pre / textarea / listing、NBSP） */
   readonly id: string;
   readonly description: string;
-  /** 這個差異是否完全由這項修正造成 */
-  readonly classify: (parityCase: ParityCase) => boolean;
+  readonly affects?: (parityCase: ParityCase) => boolean;
+  readonly normalize?: (output: string, parityCase: ParityCase) => string;
 }
 
-export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [];
+/** JS 的 String#trim 會去、HTML 不算空白的字元（VT、NBSP、各種 Unicode 空白、LS、PS、BOM） */
+const NON_ASCII_JS_SPACE =
+  /[\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
 
-/** 回傳能解釋這個差異的修正項目；沒有任何一項能解釋時是 undefined */
+export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
+  {
+    id: "F1",
+    description:
+      "#99：pre / textarea / listing 的文字原樣輸出；trim 只去 ASCII 空白（NBSP、BOM 等是內容）",
+    affects: ({ html }) =>
+      /<(pre|textarea|listing)[\s/>]/i.test(html) ||
+      NON_ASCII_JS_SPACE.test(html),
+  },
+];
+
+/** 回傳能解釋這個差異的修正項目（多項時以 + 連接）；沒有任何一項能解釋時是 undefined */
 export function classifyDifference(parityCase: ParityCase): string | undefined {
-  return APPROVED_DIFFERENCES.find((d) => d.classify(parityCase))?.id;
+  const affected = APPROVED_DIFFERENCES.filter((d) => d.affects?.(parityCase));
+  if (affected.length > 0) return affected.map((d) => d.id).join("+");
+
+  let expected = parityCase.expected;
+  let actual = parityCase.actual;
+  const applied: string[] = [];
+  for (const d of APPROVED_DIFFERENCES) {
+    if (!d.normalize) continue;
+    expected = d.normalize(expected, parityCase);
+    actual = d.normalize(actual, parityCase);
+    applied.push(d.id);
+    if (expected === actual) return applied.join("+");
+  }
+  return undefined;
 }

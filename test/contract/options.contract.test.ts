@@ -40,7 +40,7 @@ describe("介面 /convert：輸入驗證", () => {
 });
 
 describe("RULE-032: 開頭的 BOM 不算內容", () => {
-  const html = "﻿<!DOCTYPE html><p>a</p>";
+  const html = "\ufeff<!DOCTYPE html><p>a</p>";
   const expected = "doctype html\nhtml\n  body\n    p a\n";
 
   it("RULE-032 [5.3.7] BOM 拿掉，doctype 留在 html 外面", () => {
@@ -52,11 +52,18 @@ describe("RULE-032: 開頭的 BOM 不算內容", () => {
   });
 
   it("RULE-032 [6.0] 只拿掉開頭的一個 BOM，與 5.3.7 相同", () => {
-    for (const input of ["﻿﻿<p>a</p>", "<p>﻿a</p>"]) {
-      expect(convert(input, { bodyLess: true })).toBe(
-        reference(input, { bodyLess: true }),
-      );
-    }
+    const input = "<p>\ufeffa</p>";
+    expect(convert(input, { bodyLess: true })).toBe(
+      reference(input, { bodyLess: true }),
+    );
+  });
+
+  // 5.3.7 用 String#trim 把第二個 BOM（U+FEFF，零寬不換行空白）當空白丟掉；F1 之後 trim 只去
+  // ASCII 空白，它是內容（與 NBSP 相同）
+  it("RULE-032 F1 [6.0] 第二個 BOM 是內容，不會被 trim 掉", () => {
+    const input = "\ufeff\ufeff<p>a</p>";
+    expect(reference(input, { bodyLess: true })).toBe("p a\n");
+    expect(convert(input, { bodyLess: true })).toBe("| \ufeff\np a\n");
   });
 });
 
