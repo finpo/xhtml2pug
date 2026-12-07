@@ -8,7 +8,8 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist/", ".parcel-cache/", "coverage/"] },
+  // .claude/：Claude Code 的 worktree，裡面是另一份 repo
+  { ignores: ["**/dist/", ".parcel-cache/", "coverage/", ".claude/"] },
   {
     files: ["**/*.{js,ts}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
