@@ -127,25 +127,10 @@ const findCommentEnd = (
 /** 到文件結尾都沒結束的註解：去掉最後的 `-`、`--`、`--!`（RULE-004） */
 const UNTERMINATED_COMMENT_END = /--!?$|-$/;
 
-/**
- * raw text（script / style）裡，從 `<` 開始的暫存在第一個 `>` 結束時，結尾是不是
- * `</name` + ASCII 空白 + `>`（名稱只比 ASCII 大小寫；hyntax 的 /<\/script\s*>/i）。
- * F4（SEC-003）：只認 ASCII 空白；5.3.7 的 \s 讓 `</script`+NBSP+`>` 也結束 script，瀏覽器不會
- */
-const endsWithRawClose = (
-  s: string,
-  from: number,
-  gt: number,
-  name: string,
-): boolean => {
-  let u = gt;
-  while (u > from && isAsciiWhitespace(s.charCodeAt(u - 1))) u--;
-  const start = u - name.length - 2;
-  if (start < from) return false;
-  if (s.charCodeAt(start) !== LT || s.charCodeAt(start + 1) !== SLASH)
-    return false;
+/** s 的 at 位置是不是 name（name 是小寫；只比 ASCII 大小寫） */
+const matchesNameAt = (s: string, at: number, name: string): boolean => {
   for (let k = 0; k < name.length; k++) {
-    let c = s.charCodeAt(start + 2 + k);
+    let c = s.charCodeAt(at + k);
     if (c >= 0x41 && c <= 0x5a) c += 0x20;
     if (c !== name.charCodeAt(k)) return false;
   }
@@ -190,8 +175,11 @@ export function tokenize(source: string): Token[] {
     for (;;) {
       if (j >= n) return n;
       const c = s.charCodeAt(j);
-      if (c === GT || c === SLASH) break;
-      if (isAsciiWhitespace(c)) {
+      if (c === GT) break;
+      // `/` 後面不是 `>` 時略過，後面的屬性照讀（F7，瀏覽器的 self-closing start tag 狀態）。
+      // 5.3.7 在第一個 `/` 就結束標籤，`<input type=checkbox / checked>` 的 checked、`<a/b>` 的 b 不見
+      if (c === SLASH && s.charCodeAt(j + 1) === GT) break;
+      if (c === SLASH || isAsciiWhitespace(c)) {
         j++;
         continue;
       }
@@ -211,12 +199,14 @@ export function tokenize(source: string): Token[] {
           j = end + 1;
           continue;
         }
-        if (q === GT || q === SLASH) continue; // 回到 ATTRIBUTES，這個字不吃掉（href=/x 只剩 href）
+        if (q === GT) continue; // 回到 ATTRIBUTES，屬性只剩名稱
+        // 未加引號的值到 ASCII 空白或 `>` 為止，`/` 是值的一部分（F7，與瀏覽器相同）。
+        // 5.3.7 在 `/` 結束，`href=/path` 只剩 href、`/` 之後的字被當成標籤結尾丟掉。
         // CR 是分隔（F4），#74 的「值結尾的 CR 去掉」不再需要
         let k = j + 1;
         while (k < n) {
           const d = s.charCodeAt(k);
-          if (isAsciiWhitespace(d) || d === GT || d === SLASH) break;
+          if (isAsciiWhitespace(d) || d === GT) break;
           k++;
         }
         if (k >= n) return n;
@@ -237,7 +227,7 @@ export function tokenize(source: string): Token[] {
       j = k;
     }
 
-    // OPEN_TAG_END：到 > 為止，`/` 之後的字全部丟掉（<a/b> 的 b）
+    // OPEN_TAG_END：`>` 或 `/>`（`/` 後面不是 `>` 的情況在上面略過了）
     const gt = s.indexOf(">", j);
     if (gt === -1) return n;
     push("open-tag-end", j, gt + 1, s.slice(j, gt + 1));
@@ -246,25 +236,33 @@ export function tokenize(source: string): Token[] {
       : gt + 1;
   };
 
-  /** script / style 的內容（hyntax 的 script-tag-content / style-tag-content） */
+  /**
+   * script / style 的內容：到 `</name` 後面接 ASCII 空白、`/`、`>` 的地方為止（name 不分 ASCII
+   * 大小寫），結束標籤到下一個 `>`，與瀏覽器相同。
+   * - F7：5.3.7（hyntax）從第一個 `</` 暫存到 `>`，暫存的結尾是結束標籤時從暫存的開頭切斷，
+   *   `if(a</b) x()</script>` 只剩 `if(a`。
+   * - F4（SEC-003）：名稱後面只認 ASCII 空白；5.3.7 的 \s 讓 `</script`+NBSP+`>` 也結束 script。
+   * - 到結尾都沒有結束標籤（或結束標籤沒有 `>`）時內容丟掉（照 5.3.7）。
+   */
   const scanRaw = (name: string, contentStart: number): number => {
-    let j = contentStart;
-    for (;;) {
-      const lt = s.indexOf("<", j);
-      if (lt === -1 || lt + 1 >= n) return n; // 到結尾都沒結束：內容丟掉
-      if (s.charCodeAt(lt + 1) !== SLASH) {
-        j = lt + 2; // "<x" 兩個字都算內容（"<<" 的第二個 < 也不會開始結束標籤）
-        continue;
-      }
-      // 從 </ 開始暫存到第一個 >；暫存的結尾是 </name\s*> 時結束，暫存本身不算內容
-      const gt = s.indexOf(">", lt + 2);
-      if (gt === -1) return n;
-      if (endsWithRawClose(s, lt, gt, name)) {
+    for (
+      let lt = s.indexOf("</", contentStart);
+      lt !== -1;
+      lt = s.indexOf("</", lt + 2)
+    ) {
+      const after = lt + 2 + name.length;
+      if (
+        after < n &&
+        matchesNameAt(s, lt + 2, name) &&
+        endsTagName(s.charCodeAt(after))
+      ) {
+        const gt = s.indexOf(">", after);
+        if (gt === -1) return n;
         push("raw-text", contentStart, lt, s.slice(contentStart, lt));
         return gt + 1;
       }
-      j = gt + 1;
     }
+    return n;
   };
 
   const scanDoctype = (from: number): number => {

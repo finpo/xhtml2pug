@@ -41,6 +41,42 @@ const F4_PATTERNS: readonly RegExp[] = [
   NON_ASCII_JS_SPACE, // 5.3.7 的名稱在 NBSP、LS、PS 等截斷
 ];
 
+const TAG_SPACE = /[\t\n\f\r ]/;
+
+/**
+ * F7 會改變結果的寫法（html parser）：開始標籤裡、引號外、後面不是 `>` 的 `/`，以及未加引號、
+ * 含 `/` 的屬性值（`href=/x`、`src=a.png/>`）。script / style 裡的 `</x` 由 F3 的條件涵蓋
+ */
+function hasF7Slash(html: string): boolean {
+  const n = html.length;
+  for (let i = html.indexOf("<"); i !== -1; i = html.indexOf("<", i + 1)) {
+    if (!/\w/.test(html[i + 1] ?? "")) continue;
+    let j = i + 1;
+    while (j < n && !/[\t\n\f\r />]/.test(html[j] as string)) j++;
+    while (j < n && html[j] !== ">") {
+      const c = html[j] as string;
+      if (c === "/" && html[j + 1] !== ">") return true;
+      if (c !== "=") {
+        j++;
+        continue;
+      }
+      j++;
+      while (j < n && TAG_SPACE.test(html[j] as string)) j++;
+      const q = html[j];
+      if (q === '"' || q === "'") {
+        const end = html.indexOf(q, j + 1);
+        if (end === -1) break;
+        j = end + 1;
+        continue;
+      }
+      const start = j;
+      while (j < n && !/[\t\n\f\r >]/.test(html[j] as string)) j++;
+      if (html.slice(start, j).includes("/")) return true;
+    }
+  }
+  return false;
+}
+
 export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
   {
     id: "F1",
@@ -62,6 +98,13 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
       "SEC-003～005、M1：標籤只認 ASCII 空白；`</` 緊接字母才是結束標籤；`<!x>`、`<?x>` 是 bogus comment",
     affects: ({ html, options }) =>
       options["parser"] !== "vue" && F4_PATTERNS.some((p) => p.test(html)),
+  },
+  {
+    id: "F7",
+    description:
+      "合法 HTML 的資料遺失：未加引號的值可以含 `/`；標籤裡多餘的 `/` 略過；script / style 裡的 `</x` 是內容",
+    affects: ({ html, options }) =>
+      options["parser"] !== "vue" && hasF7Slash(html),
   },
   {
     id: "F2",

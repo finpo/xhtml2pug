@@ -166,7 +166,7 @@ describe("F7：合法 HTML 的資料遺失（Checkpoint 2：修）", () => {
     expect(reference(cases[2][1], BODYLESS)).toBe("script.\n  if(a\n");
   });
 
-  it.fails.each(cases)("F7 [6.0] %s", (_name, html, expected) => {
+  it.each(cases)("F7 [6.0] %s", (_name, html, expected) => {
     expect(convert(html, BODYLESS)).toBe(expected);
     expect(renderedElements(expected)).toEqual(elementsOf(html));
   });
