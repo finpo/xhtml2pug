@@ -25,6 +25,7 @@
     "name": "FINPO"
   },
   "license": "MIT",
+  "packageManager": "pnpm@12.26.0",
   "keywords": [
     "html to pug",
     "html2pug",
