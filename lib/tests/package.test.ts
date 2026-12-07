@@ -22,6 +22,7 @@ const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 
 const html = '<p class="a">hi</p>';
 const expected = "p.a hi";
+const packedVersion = "0.0.0-packtest";
 
 jest.setTimeout(30_000);
 
@@ -52,9 +53,19 @@ beforeAll(() => {
   const scope = path.join(workDir, "node_modules", "@finpo");
   fs.mkdirSync(scope, { recursive: true });
   fs.renameSync(path.join(workDir, "package"), path.join(scope, "xhtml2pug"));
+
+  // 套件與暫存專案（扮演使用端）的版號都改成跟 repo 不同的值：--version 要印出套件
+  // 自己的版號。yargs 自動猜版號時讀的是使用端專案的 package.json，跟 repo 版號相同的話
+  // 測試會碰巧通過
+  const pkgPath = path.join(scope, "xhtml2pug", "package.json");
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+  fs.writeFileSync(
+    pkgPath,
+    JSON.stringify({ ...pkg, version: packedVersion }, null, 2),
+  );
   fs.writeFileSync(
     path.join(workDir, "package.json"),
-    JSON.stringify({ private: true }),
+    JSON.stringify({ private: true, version: "9.9.9" }),
   );
 }, 120_000);
 
@@ -92,18 +103,12 @@ test("CLI 從 stdin 讀 HTML", () => {
   expect(node([bin, "--bodyLess"], html)).toBe(expected);
 });
 
-test("CLI 沒有 stdin 時 --version 印出版本號（#53）", () => {
-  const { version } = JSON.parse(
-    fs.readFileSync(
-      path.join(workDir, "node_modules", "@finpo", "xhtml2pug", "package.json"),
-      "utf-8",
-    ),
-  );
+test("CLI 沒有 stdin 時 --version 印出套件自己的版本號（#53）", () => {
   const result = cli(["--version"], "");
 
   expect({ status: result.status, stdout: result.stdout.trim() }).toEqual({
     status: 0,
-    stdout: version,
+    stdout: packedVersion,
   });
 });
 
@@ -114,7 +119,7 @@ test("CLI 沒有 stdin 時 --help 印出說明", () => {
   expect(result.stdout).toContain("--bodyLess");
 });
 
-test("CLI 轉換失敗時結束碼不是 0（#54）", () => {
+test("CLI 轉換失敗時結束碼為 1（#54）", () => {
   // vue parser 遇到沒有結束標籤的元素會丟錯
   const result = cli(["--parser", "vue"], "<div><p></div>");
 

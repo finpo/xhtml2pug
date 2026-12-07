@@ -1,11 +1,19 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { hideBin } from "yargs/helpers";
 import yargs from "yargs";
 import { convert } from "../dist/main.js";
 
+// 版號明確讀自己的 package.json：yargs 自動猜版號時，找的是安裝 xhtml2pug 的那個
+// 專案的 package.json，--version 會印出使用端專案的版號
+const { version } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf-8"),
+);
+
 async function init() {
   const argv = yargs(hideBin(process.argv))
     .scriptName("xhtml2pug")
+    .version(version)
     .usage("$0 [args] < [file]", "converts HTML to Pug")
     .option("bodyLess", {
       alias: "b",
@@ -120,7 +128,7 @@ async function init() {
     console.log(result);
   } catch (err) {
     console.error(err);
-    // 只印錯誤的話結束碼是 0，腳本與 CI 會當成成功，還留下空的輸出檔（#54）
+    // 只印錯誤的話結束碼是 0，腳本與 CI 會當成成功（> out.pug 一樣會留下空檔，但呼叫端偵測得到失敗）（#54）
     process.exitCode = 1;
   }
 }
