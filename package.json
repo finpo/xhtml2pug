@@ -12,12 +12,11 @@
   "type": "module",
   "source": "./lib/main.ts",
   "main": "./dist/main.js",
-  "module": "./dist/module.js",
   "types": "./dist/types.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/module.js",
-      "require": "./dist/main.js"
+      "types": "./dist/types.d.ts",
+      "default": "./dist/main.js"
     }
   },
   "repository": "https://github.com/finpo/xhtml2pug",
