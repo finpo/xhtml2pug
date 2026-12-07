@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [5.3.5](https://github.com/finpo/xhtml2pug/compare/v5.3.4...v5.3.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* --tabs 時不檢查 --spaces，錯誤訊息帶上實際收到的值 ([939f1bd](https://github.com/finpo/xhtml2pug/commit/939f1bda41b10c919f3435a7b034c110c9a54aaa)), closes [#61](https://github.com/finpo/xhtml2pug/issues/61)
+* CLI 先解析參數再讀 stdin，沒有輸入時 --version 才會印出版本號 ([790caeb](https://github.com/finpo/xhtml2pug/commit/790caeb87ab51d8c4aa82599f6f3db023219f668)), closes [#53](https://github.com/finpo/xhtml2pug/issues/53)
+* CLI 的 --version 讀自己的 package.json，不再印出使用端專案的版號 ([7dffeca](https://github.com/finpo/xhtml2pug/commit/7dffecaf21af2b4bf41bce16b691f4936d023394)), closes [#53](https://github.com/finpo/xhtml2pug/issues/53)
+* CLI 轉換失敗時結束碼改為 1 ([f8b3bd2](https://github.com/finpo/xhtml2pug/commit/f8b3bd2e987fa90a95f21737ce433fab45316d52)), closes [#54](https://github.com/finpo/xhtml2pug/issues/54)
+* CLI 驗證 --spaces 必須是正整數，轉換失敗時只印一行錯誤訊息 ([9de3a19](https://github.com/finpo/xhtml2pug/commit/9de3a19e75c8829a04f282958fbe11d9ec80336a)), closes [#61](https://github.com/finpo/xhtml2pug/issues/61)
+* **deps:** dependencies 改用 ^ 範圍並升到最新 ([92b5a09](https://github.com/finpo/xhtml2pug/commit/92b5a09aaa8c9876621441f143f836cb51fc3962)), closes [#46](https://github.com/finpo/xhtml2pug/issues/46)
+* encode 不再重複編碼文字裡原有的字元參照 ([4ff9967](https://github.com/finpo/xhtml2pug/commit/4ff9967e9d58d74801d8a93a0a3d8804f116fc9e)), closes [#55](https://github.com/finpo/xhtml2pug/issues/55)
+* package.json 加上 engines，寫明需要 Node 20.19 或 22.12 以上 ([#52](https://github.com/finpo/xhtml2pug/issues/52)) ([7502603](https://github.com/finpo/xhtml2pug/commit/7502603894991f636628377c13b93358b377ad46)), closes [#51](https://github.com/finpo/xhtml2pug/issues/51)
+* vue parser 的屬性值改從原始字串照 HTML 規範解碼 entity ([bc850a5](https://github.com/finpo/xhtml2pug/commit/bc850a5f2a6a130035560b542b543eeeab95d13f)), closes [#56](https://github.com/finpo/xhtml2pug/issues/56)
+* vue parser 的屬性值遇到位數很多的數字參照不再丟 RangeError ([131db62](https://github.com/finpo/xhtml2pug/commit/131db62f188a1ab38877c52b33de8b36aa8eda12)), closes [#62](https://github.com/finpo/xhtml2pug/issues/62)
+* 文字裡位數很多的數字參照不再讓 encode 丟 RangeError ([0b079f9](https://github.com/finpo/xhtml2pug/commit/0b079f9cebd765d34734d04204d88ea53311e371)), closes [#62](https://github.com/finpo/xhtml2pug/issues/62)
+
 ## [5.3.4](https://github.com/finpo/xhtml2pug/compare/v5.3.3...v5.3.4) (2026-12-07)
 
 
