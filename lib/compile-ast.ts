@@ -235,8 +235,8 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
     return true;
   });
   // 每一行 push 進同一個陣列，不在 reduce 裡 acc.concat：concat 每次複製整個陣列，同一層的
-  // 節點很多時是平方時間（#76）；原本 concat(...deepCompile(children)) 還會把子節點全部展開
-  // 成函式參數，子節點太多時超過參數上限
+  // 節點很多時是平方時間（#76）；原本 concat(...deepCompile(children)) 還會把整棵子樹的每一行
+  // 展開成函式參數，輸出太長時（約 12～16 萬行）超過參數上限丟 RangeError
   const deepCompile = (ast: Nodes[], level = 0, lines: string[] = []) => {
     for (const node of ast) {
       const newOptions = { level, ...options };
