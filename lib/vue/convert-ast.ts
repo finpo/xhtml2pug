@@ -9,6 +9,7 @@ import type {
   TextNode,
 } from "@vue/compiler-dom";
 import { parse } from "@vue/compiler-dom";
+import { decodeHTMLAttribute } from "entities";
 
 import type { Attr, Comment, Nodes, Script, Style, Tag, Text } from "../models";
 import { Node } from "../models";
@@ -34,12 +35,43 @@ const isInterpolation = (
   child: TemplateChildNode
 ): child is InterpolationNode => child.type === NodeTypes.INTERPOLATION;
 
+// 不用 vue 解碼好的 attr.value.content：結果會跟著 vue 內部的 entities 版本變。
+// entities 7（@vue/compiler-core 3.5.26 起）會把被打斷的舊式 entity 也解碼
+// （&notin&page=2 → ¬in&page=2），違反 HTML 規範（#56）。改從原始字串自己解碼。
+//
+// 用 entities 6 而不是：
+// - entities 8.1+：已修好，但只有 ESM，ts-jest 編成 CommonJS 的測試載入不了
+// - 已經在用的 html-entities：數字參照的邊界不符規範（&#x80= 不解碼、&#xD800 輸出孤立的代理字元）
+//
+// 自己解碼就要補上 vue 原本順便做的兩件事：
+// - 值從整個屬性的原始字串取：v-pre 元素上，寫在 v-pre 前面的 directive 被轉成一般屬性時，
+//   value.loc.source 不含外層引號，值本身的引號會被誤當成外層引號剝掉
+// - class 的空白照 vue（compiler-core 的 condense）併成一個再 trim，否則多行的 class 不會輸出成 .a.b
+const decodeAttrValue = (attr: AttributeNode) => {
+  const afterName = attr.loc.source.slice(attr.name.length);
+  const value = afterName
+    .slice(afterName.indexOf("=") + 1)
+    .replace(/^[ \t\n\f\r]+/, ""); // 只去 ASCII 空白：title=&nbsp;x 的 nbsp 是值的一部分
+  const quote = value[0];
+  const quoted =
+    value.length >= 2 &&
+    (quote === '"' || quote === "'") &&
+    value.endsWith(quote);
+  const decoded = decodeHTMLAttribute(quoted ? value.slice(1, -1) : value);
+  return attr.name === "class"
+    ? decoded.replace(/[ \t\n\f\r]+/g, " ").trim()
+    : decoded;
+};
+
 export const parseAttrs = (
   attrs: Array<AttributeNode | DirectiveNode>
 ): Attr[] =>
   attrs.map((attr) => {
     if (isAttr(attr)) {
-      return { key: attr.name, value: attr.value?.content };
+      return {
+        key: attr.name,
+        value: attr.value && decodeAttrValue(attr),
+      };
     }
 
     const firstEqual = attr.loc.source.indexOf("=");

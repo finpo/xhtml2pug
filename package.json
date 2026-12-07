@@ -63,6 +63,7 @@
   },
   "dependencies": {
     "@vue/compiler-dom": "^3.5.47",
+    "entities": "^6.0.1",
     "get-stdin": "^10.0.0",
     "html-entities": "^2.6.0",
     "hyntax": "^1.1.9",
