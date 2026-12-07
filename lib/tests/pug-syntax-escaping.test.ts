@@ -1,5 +1,6 @@
 import pug from "pug";
 
+import { INVISIBLE_RANGES } from "../compile-attrs";
 import { convert } from "../main";
 import type { PublicOptions } from "../models";
 
@@ -127,6 +128,16 @@ describe("屬性值來回之後一字不差", () => {
     ["多行值裡的 CR 與行分隔字元", `l1
 A${CR}B${LINE_SEPARATOR}C`],
     ["行分隔字元", `a${LINE_SEPARATOR}b`],
+    [
+      "看不見的字元",
+      // 範圍內全部的字元加上 Tab
+      INVISIBLE_RANGES.flatMap(([from, to]) =>
+        Array.from({ length: to - from + 1 }, (_, i) => from + i),
+      )
+        .concat(9)
+        .map((code) => `x${String.fromCharCode(code)}`)
+        .join(""),
+    ],
     ["Pug 的插值寫法", "#{1+1} !{1+1} #[b x]"],
     ["空字串", ""],
   ];
@@ -160,6 +171,67 @@ A${CR}B${LINE_SEPARATOR}C`],
     expect(toPug(`<div title="a${LINE_SEPARATOR}b"></div>`)).toBe(
       `div(title="a${B}u2028b")`
     );
+  });
+
+  // 看不見、或看起來跟一般空白一樣的字元原樣寫進 Pug 讀不出來（解碼 &nbsp; 之類的 entity 後
+  // 很常見），寫成 \uXXXX；render 結果不變（#72）
+  test.each([
+    ["NBSP（entity）", `a&nbsp;b`, `a${B}u00a0b`],
+    ["NBSP（原字）", `a${NBSP}b`, `a${B}u00a0b`],
+    ["Tab", `a&#9;b`, `a${B}tb`],
+    ["C0 控制字元", `a&#1;b`, `a${B}u0001b`],
+    ["DEL", `a&#x7F;b`, `a${B}u007fb`],
+    ["C1 控制字元", `a${String.fromCharCode(0x85)}b`, `a${B}u0085b`],
+    ["soft hyphen", `a&shy;b`, `a${B}u00adb`],
+    ["thin space", `a&#x2009;b`, `a${B}u2009b`],
+    ["零寬空白", `a&#x200B;b`, `a${B}u200bb`],
+    ["LRM", `a&#x200E;b`, `a${B}u200eb`],
+    ["雙向文字覆寫", `a&#x202E;b`, `a${B}u202eb`],
+    ["雙向文字隔離", `a&#x2066;b`, `a${B}u2066b`],
+    ["word joiner", `a&#x2060;b`, `a${B}u2060b`],
+    ["BOM", `a&#xFEFF;b`, `a${B}ufeffb`],
+    ["Ogham space mark", `a&#x1680;b`, `a${B}u1680b`],
+    ["已棄用的格式字元", `a&#x206A;b`, `a${B}u206ab`],
+    ["interlinear annotation", `a&#xFFF9;b`, `a${B}ufff9b`],
+  ])("%s寫成跳脫", (_, value, expected) => {
+    expect(toPug(`<div title="${value}"></div>`)).toBe(
+      `div(title="${expected}")`
+    );
+  });
+
+  test("多行值（模板字串）裡也寫成跳脫", () => {
+    expect(toPug(`<div title="a&#10;b&nbsp;c"></div>`)).toBe(
+      "div(title=`a\nb" + B + "u00a0c`)"
+    );
+  });
+
+  test.each([
+    // emoji 組合與波斯文、印度文字要用 ZWJ / ZWNJ，跳脫反而難讀
+    [
+      "ZWJ 組成的 emoji",
+      ["👨", "👩", "👧"].join(String.fromCharCode(0x200d)),
+    ],
+    ["ZWNJ", `a${String.fromCharCode(0x200c)}b`],
+    ["全形空白", `中文${String.fromCharCode(0x3000)}字`],
+    ["一般空白與中文", "中文 字"],
+  ])("%s不跳脫", (_, value) => {
+    expect(toPug(`<div title="${value}"></div>`)).toBe(
+      `div(title="${value}")`
+    );
+  });
+
+  test("標籤名稱裡看不見的字元也寫成跳脫", () => {
+    const x = `x${String.fromCharCode(1)}y`;
+    expect(toPug(`<${x}>a</${x}>`)).toBe(`#{"x${B}u0001y"} a`);
+  });
+
+  test.each([
+    ["雙向文字覆寫", 0x202e],
+    ["零寬空白", 0x200b],
+    ["NBSP", 0xa0],
+  ])("屬性名稱裡有%s時不輸出（名稱沒辦法跳脫）", (_, code) => {
+    const name = `a${String.fromCharCode(code)}b`;
+    expect(toPug(`<div ${name}="1" c="2"></div>`)).toBe(`div(c="2")`);
   });
 
   test("不跳脫屬性時，值裡的雙引號不會把屬性提早結束", () => {
