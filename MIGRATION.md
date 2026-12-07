@@ -66,7 +66,7 @@ p Hello
   |  world
 ```
 
-Whitespace that a browser does not show (next to `div`, `p`, `li`, `br` and other block-level elements, and at the start and end of an element) is still dropped, and a whitespace-only text right after the tag of a block-level element (`ul  `) is no longer written. With the `vue` parser, the whitespace that Vue keeps is written as `| `.
+Whitespace that a browser does not show (next to `div`, `p`, `li`, `br` and other block-level elements, and at the start and end of an element unless the element is inline and inline content is right outside it, as in `a<code> b</code>`) is still dropped, and a whitespace-only text right after the tag of a block-level element (`ul  `) is no longer written. With the `vue` parser, the whitespace that Vue keeps is written as `| `.
 
 ### Non-ASCII whitespace
 
