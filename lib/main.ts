@@ -24,10 +24,14 @@ const setupDefaultOptions = ({
 export function convert(html: string, options: Partial<PublicOptions> = {}) {
   const definedOptions = setupDefaultOptions(options);
 
+  // 開頭的 BOM 不是內容：瀏覽器解碼時就拿掉了。留著的話它變成 doctype 前面的文字，doctype 被
+  // 當成「前面有內容」而包進 body（#82）；Windows 編輯器常存成有 BOM 的 UTF-8，CLI 讀進來不會去掉
+  const source = html.charCodeAt(0) === 0xfeff ? html.slice(1) : html;
+
   const convertedAst =
     definedOptions.parser === "html"
-      ? buildHtmlAst(html, !definedOptions.unescapedAttributes)
-      : buildVueAst(html, !definedOptions.unescapedAttributes);
+      ? buildHtmlAst(source, !definedOptions.unescapedAttributes)
+      : buildVueAst(source, !definedOptions.unescapedAttributes);
 
   return compileAst(
     options.bodyLess ? convertedAst : wrapIntoBase(convertedAst),
