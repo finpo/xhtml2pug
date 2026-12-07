@@ -560,8 +560,8 @@ html
       span.hl.kwa typeof
       | exports
       span.hl.opt !==
-      span.hl.str &amp;quot;undefined&amp;quot;
-      span.hl.opt &amp;amp;&amp;amp;
+      span.hl.str &quot;undefined&quot;
+      span.hl.opt &amp;&amp;
       | exports
       span.hl.opt !==
       span.hl.kwa null
@@ -772,7 +772,7 @@ html
       span.hl.kwd hasAttribute
       span.hl.opt (
       span.hl.str &apos;class&apos;
-      span.hl.opt ) &amp;amp;&amp;amp;
+      span.hl.opt ) &amp;&amp;
       | node
       span.hl.opt .
       span.hl.kwd getAttribute
@@ -780,7 +780,7 @@ html
       span.hl.str &apos;class&apos;
       span.hl.opt ).
       | length
-      span.hl.opt &amp;gt;
+      span.hl.opt &gt;
       span.hl.num 0
       span.hl.opt ) {
       | classes
@@ -806,13 +806,13 @@ html
       | item
       span.hl.opt !=
       span.hl.kwa null
-      span.hl.opt ) &amp;amp;&amp;amp;
+      span.hl.opt ) &amp;&amp;
       | item
       span.hl.opt .
       span.hl.kwd trim
       span.hl.opt ().
       | length
-      span.hl.opt &amp;gt;
+      span.hl.opt &gt;
       span.hl.num 0
       span.hl.opt ;
       span.hl.opt });
@@ -903,7 +903,7 @@ html
       | length
       span.hl.opt ;
       | _i
-      span.hl.opt &amp;lt;
+      span.hl.opt &lt;
       | _len
       span.hl.opt ;
       | _i
@@ -916,7 +916,7 @@ html
       span.hl.kwa if
       span.hl.opt (
       | attr
-      span.hl.opt &amp;amp;&amp;amp; (
+      span.hl.opt &amp;&amp; (
       | nodeName
       span.hl.opt =
       | attr
@@ -928,11 +928,11 @@ html
       | nodeName
       span.hl.opt !==
       span.hl.str &apos;id&apos;
-      span.hl.opt &amp;amp;&amp;amp;
+      span.hl.opt &amp;&amp;
       | nodeName
       span.hl.opt !==
       span.hl.str &apos;class&apos;
-      span.hl.opt &amp;amp;&amp;amp;
+      span.hl.opt &amp;&amp;
       span.hl.kwa typeof
       span.hl.opt (
       | attr
@@ -967,7 +967,7 @@ html
       span.hl.str             }
       span.hl.str           }
       span.hl.str         }
-      span.hl.str         if (result.length &amp;gt; 0) {
+      span.hl.str         if (result.length &gt; 0) {
       span.hl.str           return &apos;
       span.hl.opt (
       span.hl.str &apos; + result.join(this.attrSep) + &apos;
@@ -988,7 +988,7 @@ html
       span.hl.str         return null;
       span.hl.str       } else {
       span.hl.str         data = node.firstChild.data;
-      span.hl.str         if (data.length &amp;gt; this.wrapLength || data.match(/
+      span.hl.str         if (data.length &gt; this.wrapLength || data.match(/
       span.hl.esc \\r
       span.hl.str |
       span.hl.esc \\n
@@ -1052,7 +1052,7 @@ html
       span.hl.str       if (node.nodeType === 3) {
       span.hl.str         data = node.data || &apos;
       span.hl.str &apos;;
-      span.hl.str         if (data.length &amp;gt; 0) {
+      span.hl.str         if (data.length &gt; 0) {
       span.hl.str           lines = data.split(/
       span.hl.esc \\r
       span.hl.str |
@@ -1088,15 +1088,15 @@ html
       span.hl.str         line = line ? line.trim() : &apos;
       span.hl.str &apos;;
       span.hl.str       }
-      span.hl.str       if (line &amp;amp;&amp;amp; line.length &amp;gt; 0) {
+      span.hl.str       if (line &amp;&amp; line.length &gt; 0) {
       span.hl.str         if (escapeBackslash) {
-      span.hl.str           line = line.replace(&amp;quot;
+      span.hl.str           line = line.replace(&quot;
       span.hl.esc \\\\
-      span.hl.str &amp;quot;, &amp;quot;
+      span.hl.str &quot;, &quot;
       span.hl.esc \\\\\\\\
-      span.hl.str &amp;quot;);
+      span.hl.str &quot;);
       span.hl.str         }
-      span.hl.str         if (!wrap || line.length &amp;lt;= this.wrapLength) {
+      span.hl.str         if (!wrap || line.length &lt;= this.wrapLength) {
       span.hl.str           return output.writeln(prefix + line);
       span.hl.str         } else {
       span.hl.str           lines = this.breakLine(line);
@@ -1125,7 +1125,7 @@ html
       span.hl.str &apos;;
       span.hl.str       while (words.length) {
       span.hl.str         word = words.shift();
-      span.hl.str         if (line.length + word.length &amp;gt; this.wrapLength) {
+      span.hl.str         if (line.length + word.length &gt; this.wrapLength) {
       span.hl.str           lines.push(line);
       span.hl.str           line = word;
       span.hl.str         } else if (line.length) {
@@ -1146,21 +1146,21 @@ html
       span.hl.str   })();
       span.hl.str
       span.hl.str   publicIdDocTypeNames = {
-      span.hl.str     &amp;quot;-//W3C//DTD XHTML 1.0 Transitional//EN&amp;quot;: &amp;quot;transitional&amp;quot;,
-      span.hl.str     &amp;quot;-//W3C//DTD XHTML 1.0 Strict//EN&amp;quot;: &amp;quot;strict&amp;quot;,
-      span.hl.str     &amp;quot;-//W3C//DTD XHTML 1.0 Frameset//EN&amp;quot;: &amp;quot;frameset&amp;quot;,
-      span.hl.str     &amp;quot;-//W3C//DTD XHTML 1.1//EN&amp;quot;: &amp;quot;1.1&amp;quot;,
-      span.hl.str     &amp;quot;-//W3C//DTD XHTML Basic 1.1//EN&amp;quot;: &amp;quot;basic&amp;quot;,
-      span.hl.str     &amp;quot;-//WAPFORUM//DTD XHTML Mobile 1.2//EN&amp;quot;: &amp;quot;mobile&amp;quot;
+      span.hl.str     &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot;: &quot;transitional&quot;,
+      span.hl.str     &quot;-//W3C//DTD XHTML 1.0 Strict//EN&quot;: &quot;strict&quot;,
+      span.hl.str     &quot;-//W3C//DTD XHTML 1.0 Frameset//EN&quot;: &quot;frameset&quot;,
+      span.hl.str     &quot;-//W3C//DTD XHTML 1.1//EN&quot;: &quot;1.1&quot;,
+      span.hl.str     &quot;-//W3C//DTD XHTML Basic 1.1//EN&quot;: &quot;basic&quot;,
+      span.hl.str     &quot;-//WAPFORUM//DTD XHTML Mobile 1.2//EN&quot;: &quot;mobile&quot;
       span.hl.str   };
       span.hl.str
       span.hl.str   systemIdDocTypeNames = {
-      span.hl.str     &amp;quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&amp;quot;: &amp;quot;transitional&amp;quot;,
-      span.hl.str     &amp;quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd&amp;quot;: &amp;quot;strict&amp;quot;,
-      span.hl.str     &amp;quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd&amp;quot;: &amp;quot;frameset&amp;quot;,
-      span.hl.str     &amp;quot;http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd&amp;quot;: &amp;quot;1.1&amp;quot;,
-      span.hl.str     &amp;quot;http://www.w3.org/TR/xhtml-basic/xhtml-basic11.dtd&amp;quot;: &amp;quot;basic&amp;quot;,
-      span.hl.str     &amp;quot;http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd&amp;quot;: &amp;quot;mobile&amp;quot;
+      span.hl.str     &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;: &quot;transitional&quot;,
+      span.hl.str     &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd&quot;: &quot;strict&quot;,
+      span.hl.str     &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd&quot;: &quot;frameset&quot;,
+      span.hl.str     &quot;http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd&quot;: &quot;1.1&quot;,
+      span.hl.str     &quot;http://www.w3.org/TR/xhtml-basic/xhtml-basic11.dtd&quot;: &quot;basic&quot;,
+      span.hl.str     &quot;http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd&quot;: &quot;mobile&quot;
       span.hl.str   };
       span.hl.str
       span.hl.str   Converter = (function() {
@@ -1181,11 +1181,11 @@ html
       span.hl.str         docTypeName = void 0;
       span.hl.str         publicId = doctype.publicId;
       span.hl.str         systemId = doctype.systemId;
-      span.hl.str         if ((publicId != null) &amp;amp;&amp;amp; (publicIdDocTypeNames[publicId] != null)) {
+      span.hl.str         if ((publicId != null) &amp;&amp; (publicIdDocTypeNames[publicId] != null)) {
       span.hl.str           docTypeName = publicIdDocTypeNames[publicId];
-      span.hl.str         } else if ((systemId != null) &amp;amp;&amp;amp; (systemIdDocTypeNames[systemId] != null)) {
+      span.hl.str         } else if ((systemId != null) &amp;&amp; (systemIdDocTypeNames[systemId] != null)) {
       span.hl.str           docTypeName = systemIdDocTypeNames[systemId] != null;
-      span.hl.str         } else if ((doctype.name != null) &amp;amp;&amp;amp; doctype.name.toLowerCase() === &apos;
+      span.hl.str         } else if ((doctype.name != null) &amp;&amp; doctype.name.toLowerCase() === &apos;
       | html
       span.hl.str &apos;) {
       span.hl.str           docTypeName = &apos;
@@ -1204,7 +1204,7 @@ html
       span.hl.str         htmlEls = document.getElementsByTagName(&apos;
       | html
       span.hl.str &apos;);
-      span.hl.str         if (htmlEls.length &amp;gt; 0) {
+      span.hl.str         if (htmlEls.length &gt; 0) {
       span.hl.str           return this.element(htmlEls[0], output);
       span.hl.str         }
       span.hl.str       }
@@ -1315,11 +1315,11 @@ html
       | data
       span.hl.opt !=
       span.hl.kwa null
-      span.hl.opt ) &amp;amp;&amp;amp;
+      span.hl.opt ) &amp;&amp;
       | data
       span.hl.opt .
       | length
-      span.hl.opt &amp;gt;
+      span.hl.opt &gt;
       span.hl.num 0
       span.hl.opt ) {
       span.hl.kwa if
@@ -1433,9 +1433,9 @@ html
       | tagText
       span.hl.opt .
       | length
-      span.hl.opt &amp;gt;
+      span.hl.opt &gt;
       span.hl.num 0
-      span.hl.opt &amp;amp;&amp;amp;
+      span.hl.opt &amp;&amp;
       | tagText
       span.hl.opt .
       span.hl.kwd charAt
@@ -1751,7 +1751,7 @@ html
       span.hl.opt .
       span.hl.kwd writeln
       span.hl.opt (
-      span.hl.str &amp;quot;// &amp;quot;
+      span.hl.str &quot;// &quot;
       span.hl.opt + (
       | data
       span.hl.opt .
@@ -1868,14 +1868,14 @@ html
       | ^\\
       span.hl.opt ]]+
       | \\
-      span.hl.opt ]&amp;gt;
+      span.hl.opt ]&gt;
       | \\s*/
       span.hl.opt ,
       span.hl.str &apos;&apos;
       span.hl.opt ).
       span.hl.kwd replace
       span.hl.opt (
-      span.hl.str &apos;&amp;lt;![endif]&apos;
+      span.hl.str &apos;&lt;![endif]&apos;
       span.hl.opt ,
       span.hl.str &apos;&apos;
       span.hl.opt );
@@ -1885,17 +1885,17 @@ html
       span.hl.opt .
       span.hl.kwd indexOf
       span.hl.opt (
-      span.hl.str &amp;quot;&amp;lt;!&amp;quot;
+      span.hl.str &quot;&lt;!&quot;
       span.hl.opt ) ===
       span.hl.num 0
       span.hl.opt ) {
       | condition
       span.hl.opt =
-      span.hl.str &amp;quot; [&amp;quot;
+      span.hl.str &quot; [&quot;
       span.hl.opt +
       | condition
       span.hl.opt +
-      span.hl.str &amp;quot;] &amp;lt;!&amp;quot;
+      span.hl.str &quot;] &lt;!&quot;
       span.hl.opt ;
       | innerHTML
       span.hl.opt =
@@ -1997,7 +1997,7 @@ html
       span.hl.opt .
       span.hl.kwd writeln
       span.hl.opt (
-      span.hl.str &amp;quot;&amp;quot;
+      span.hl.str &quot;&quot;
       span.hl.opt +
       | tagHead
       span.hl.opt +
@@ -2075,7 +2075,7 @@ html
       span.hl.opt .
       span.hl.kwd writeln
       span.hl.opt (
-      span.hl.str &amp;quot;&amp;quot;
+      span.hl.str &quot;&quot;
       span.hl.opt +
       | tagHead
       span.hl.opt +
@@ -2641,8 +2641,8 @@ html
       span.hl.kwa typeof
       | exports
       span.hl.opt !==
-      span.hl.str &amp;quot;undefined&amp;quot;
-      span.hl.opt &amp;amp;&amp;amp;
+      span.hl.str &quot;undefined&quot;
+      span.hl.opt &amp;&amp;
       | exports
       span.hl.opt !==
       span.hl.kwa null

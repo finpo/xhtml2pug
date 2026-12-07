@@ -1,3 +1,4 @@
+import { decodeHTML } from "entities";
 import { encode } from "html-entities";
 
 import {
@@ -47,6 +48,23 @@ const wrapPreformattedText = (str: string, options: IndentOptions) =>
 const compileDoctype = (_: Doctype, options: CompileOptions) =>
   `${getIndent(options)}doctype html`;
 
+// 文字照舊用 html-entities 編碼 & < > " '，但 HTML 會當成字元參照開頭的 & 不再編碼：
+// parser 給的是原始文字，&lt; 這類 entity 原本會被編成 &amp;lt;，render 後畫面上直接
+// 看到「&lt;」（#55）。不先 decode 再 encode，是為了保留原本的寫法：那樣做 &nbsp; 會變成
+// 看不見的 NBSP 字元寫進 Pug，&#169; 也會變成 ©。
+//
+// 切成每段都以 & 開頭（第一段除外），一段裡只有一個 &：decodeHTML 照 HTML 文字內容的
+// 規則解碼（含沒分號的舊式 entity），有解碼出東西就表示開頭的 & 是字元參照
+const encodeText = (text: string) =>
+  text
+    .split(/(?=&)/)
+    .map((chunk) =>
+      chunk.startsWith("&") && decodeHTML(chunk) !== chunk
+        ? "&" + encode(chunk.slice(1))
+        : encode(chunk)
+    )
+    .join("");
+
 const compileText = (node: Text, options: CompileOptions) => {
   const resultText = node.value
     .split("\n")
@@ -66,11 +84,11 @@ const compileText = (node: Text, options: CompileOptions) => {
     .filter((str, index, arr) => (index +1 === arr.length || index === 0) ? !!str.trim() : true)
     .map((str) => `${getIndent(options)}| ${options.preserveWhitespace ? str : str.trim()}`)
     .join("\n");
-  return options.encode ? encode(resultText) : resultText;
+  return options.encode ? encodeText(resultText) : resultText;
 };
 
 const compileSingleLineText = (node: Text, options: CompileOptions) =>
-  options.encode ? encode(node.value) : node.value;
+  options.encode ? encodeText(node.value) : node.value;
 
 const compileComment = (node: Comment, options: CompileOptions) => {
   const start = getIndent(options) + "//";
