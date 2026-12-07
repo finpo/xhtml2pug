@@ -1,0 +1,134 @@
+import { execFileSync, execSync, spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
+
+/**
+ * 拿 build、pack 出來的套件，照使用端的方式載入（#40）。
+ *
+ * 其他測試直接 import 原始碼，package.json 指向不存在的檔案也照樣通過：
+ * 5.3.2 起 `exports.import` 與 `module` 指向沒有產出的 dist/module.js，
+ * `import` 這個套件就失敗，TypeScript 也找不到型別。
+ *
+ * 暫存專案放在 repo 的 node_modules 底下：套件的 dependencies 往上層找，
+ * 會找到 repo 已經裝好的那份，不用再從 registry 安裝。代價是 devDependencies
+ * 也找得到，dist 誤用了只在 devDependencies 的套件時，這裡抓不到。
+ *
+ * 這裡會重新 build，覆寫 dist/：發佈 workflow 在 test 之後 publish，發佈出去的
+ * dist 就是這次 build 的產物。
+ */
+const root = path.resolve(__dirname, "../..");
+const workDir = path.join(root, "node_modules", ".cache", "package-test");
+const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
+
+const html = '<p class="a">hi</p>';
+const expected = "p.a hi";
+
+jest.setTimeout(30_000);
+
+const node = (args: string[], input?: string) =>
+  execFileSync(process.execPath, args, {
+    cwd: workDir,
+    encoding: "utf-8",
+    input,
+    // stderr 留在錯誤物件裡，不直接印到測試輸出
+    stdio: "pipe",
+  }).trim();
+
+beforeAll(() => {
+  fs.rmSync(workDir, { recursive: true, force: true });
+  fs.mkdirSync(workDir, { recursive: true });
+
+  execSync("pnpm run build", { cwd: root, stdio: "pipe" });
+  execSync(`pnpm pack --pack-destination "${workDir}"`, {
+    cwd: root,
+    stdio: "pipe",
+  });
+
+  const tarball = fs.readdirSync(workDir).find((f) => f.endsWith(".tgz"));
+  if (!tarball) throw new Error("pnpm pack 沒有產出 .tgz");
+  // 用相對路徑：GNU tar 會把 C:\... 的冒號當成遠端主機
+  execFileSync("tar", ["-xzf", tarball], { cwd: workDir });
+
+  const scope = path.join(workDir, "node_modules", "@finpo");
+  fs.mkdirSync(scope, { recursive: true });
+  fs.renameSync(path.join(workDir, "package"), path.join(scope, "xhtml2pug"));
+  fs.writeFileSync(
+    path.join(workDir, "package.json"),
+    JSON.stringify({ private: true }),
+  );
+}, 120_000);
+
+test("ESM 可以 import", () => {
+  const script = `import { convert } from "@finpo/xhtml2pug";
+console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
+
+  expect(node(["--input-type=module", "-e", script])).toBe(expected);
+});
+
+test("CommonJS 可以 require()", () => {
+  const script = `const { convert } = require("@finpo/xhtml2pug");
+console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
+
+  expect(node(["-e", script])).toBe(expected);
+});
+
+test("CLI 從 stdin 讀 HTML", () => {
+  const bin = path.join(
+    "node_modules",
+    "@finpo",
+    "xhtml2pug",
+    "bin",
+    "xhtml2pug.js",
+  );
+
+  expect(node([bin, "--bodyLess"], html)).toBe(expected);
+});
+
+// .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
+test.each([
+  ["bundler", "esnext", "mts"],
+  ["node16", "node16", "mts"],
+  ["nodenext", "nodenext", "mts"],
+  ["nodenext", "nodenext", "cts"],
+])(
+  "TypeScript moduleResolution %s、module %s、.%s 檔找得到型別",
+  (moduleResolution, module, ext) => {
+    // convert(1) 那行確認拿到的是真的型別：型別落成 any 時，沒用到的 expect-error 反而會報錯
+    const source = `import { convert } from "@finpo/xhtml2pug";
+const pug: string = convert("<p>hi</p>", { bodyLess: true });
+// @ts-expect-error 第一個參數要是字串
+convert(1);
+export { pug };
+`;
+    const file = `${moduleResolution}.${ext}`;
+    fs.writeFileSync(path.join(workDir, file), source);
+
+    // 不開 skipLibCheck：dist/types.d.ts 本身有錯（例如留下找不到的名稱）也要抓到。
+    // types 清空，不自動載入 repo node_modules/@types 裡跟這裡無關的型別
+    const config = `${moduleResolution}-${ext}.tsconfig.json`;
+    fs.writeFileSync(
+      path.join(workDir, config),
+      JSON.stringify({
+        compilerOptions: {
+          noEmit: true,
+          strict: true,
+          types: [],
+          module,
+          moduleResolution,
+        },
+        files: [file],
+      }),
+    );
+
+    const result = spawnSync(process.execPath, [tsc, "-p", config], {
+      cwd: workDir,
+      encoding: "utf-8",
+    });
+
+    // 結束碼與 stderr 都要看：tsc 沒跑起來時只寫 stderr，只看 stdout 會誤判通過
+    expect({
+      status: result.status,
+      output: `${result.stdout}${result.stderr}`,
+    }).toEqual({ status: 0, output: "" });
+  },
+);
