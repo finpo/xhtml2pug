@@ -220,8 +220,10 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
   const findDocTypeElementIndex = ast.findIndex((el) => el.node === Node.Doctype);
   ast = ast.filter((el, index, arr) => {
     if (el?.node === Node.Text && isOnlyStartWithNewline(el.value)) {
+      // 移除開頭的 \n：前面沒有節點可以看（原本讀 arr[-1].node 丟 TypeError，#75）。
+      // 沒有 doctype 時 findDocTypeElementIndex + 1 也是 0，原本就會移除
       // 移除 !DOCTYPE後面的 \n
-      if (index === findDocTypeElementIndex +1){
+      if (index === 0 || index === findDocTypeElementIndex + 1) {
         return false;
       }
 
