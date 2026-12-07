@@ -1,44 +1,93 @@
+# 發版與發佈到 npm。
+#
+# 發佈用 npm 的 trusted publishing（OIDC），不用 NPM_TOKEN。npm 一個套件只能綁一個
+# workflow 檔，所以自動發佈與手動補發都在這個檔案裡：
+# - push 到 main：release-please 開或更新發版 PR；發版 PR 合併後建 release，接著自動發佈。
+# - 補發已經建好的 release（例如發佈那一步失敗）：推一個指向 main 的 `publish/<tag>` tag
+#   （`git push origin origin/main:refs/tags/publish/v5.3.3`），或在 Actions 手動 Run workflow 填 tag。
+#   tag 要指向 main：GitHub 跑的是 tag 所在 commit 裡的這個檔，舊版本的檔沒有這個觸發；
+#   要發佈的程式碼由下面的 job 另外 checkout `<tag>`。
+#   重跑失敗的 job 沒有用：release 已經存在，release-please 不會再回報 release_created。
 on:
   push:
     branches:
       - main
+    tags:
+      - 'publish/v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要補發的 tag（例如 v5.3.3）
+        required: true
 name: release-please
 jobs:
   release-please:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22]
-        pnpm-version: [10]
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: release-please-action
         uses: googleapis/release-please-action@v4.2.0
         id: release
         with:
           release-type: node
-          package-name: "@finpo/xhtml2pug"
+
+  publish:
+    needs: release-please
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' && (
+        needs.release-please.outputs.release_created == 'true' ||
+        github.event_name == 'workflow_dispatch' ||
+        startsWith(github.ref, 'refs/tags/publish/')
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing 用 OIDC 向 npm 證明身分
+    steps:
+      # 輸入都經環境變數傳進 shell，不直接展開在指令裡
+      - name: 決定要發佈的 tag
+        id: tag
+        env:
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) TAG="$INPUT_TAG" ;;
+            push) if [ -n "$RELEASE_TAG" ]; then TAG="$RELEASE_TAG"; else TAG="${GITHUB_REF_NAME#publish/}"; fi ;;
+          esac
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::tag 格式不對：$TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v4.2.2
-        # these if statements ensure that a publication only occurs when
-        # a new release is created:
-        if: ${{ steps.release.outputs.release_created }}
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
       - name: Setup pnpm
         uses: pnpm/action-setup@v4.1.0
         with:
-          version: ${{ matrix.pnpm-version }}
-        if: ${{ steps.release.outputs.release_created }}
+          version: 10
+      # 發佈用的 build 不用快取；trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
       - name: Setup Node.js environment
         uses: actions/setup-node@v4.4.0
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
-          cache: 'pnpm'
-        if: ${{ steps.release.outputs.release_created }}
-      - run: pnpm install
-        if: ${{ steps.release.outputs.release_created }}
-      - run: pnpm run build
-        if: ${{ steps.release.outputs.release_created }}
-      - run: pnpm publish
+      - name: 確認 tag 與 package.json 的版號一致
         env:
-          NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
-        if: ${{ steps.release.outputs.release_created }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          VERSION="v$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::tag $TAG 與 package.json 的版號 $VERSION 不一致"
+            exit 1
+          fi
+          npm -v
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm test
+      - run: npm publish
