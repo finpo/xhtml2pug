@@ -36,6 +36,8 @@ interface Workflow {
       {
         readonly steps: readonly WorkflowStep[];
         readonly strategy?: { readonly matrix?: { readonly node?: number[] } };
+        readonly needs?: string | readonly string[];
+        readonly permissions?: Readonly<Record<string, string>>;
       }
     >
   >;
@@ -84,14 +86,17 @@ function versionAtLeast(version: string, minimum: string): boolean {
   return true;
 }
 
-const publishSteps = release.jobs["publish"]?.steps ?? [];
+// 發佈分成兩個 job（SEC-013）：build job 沒有發佈權限，檢查 tag、install、build、test、打包；
+// publish job 有 id-token: write，只下載 tarball 執行 npm publish
+const buildSteps = release.jobs["build"]?.steps ?? [];
+const publishJob = release.jobs["publish"];
 const stepIndex = (step?: WorkflowStep) =>
-  step ? publishSteps.indexOf(step) : -1;
+  step ? buildSteps.indexOf(step) : -1;
 const runStepIndex = (command: string) =>
-  publishSteps.findIndex((s) => s.run?.trim() === command);
+  buildSteps.findIndex((s) => s.run?.trim().startsWith(command));
 
 describe("RULE-014: package.json 版號是發佈的唯一依據，tag 必須與它一致", () => {
-  const steps = publishSteps;
+  const steps = buildSteps;
   const tagStep = steps.find((s) => s.id === "tag");
   const versionStep = steps.find(
     (s) => s.run?.includes("package.json") && s.env?.["TAG"] !== undefined,
@@ -117,18 +122,33 @@ describe("RULE-014: package.json 版號是發佈的唯一依據，tag 必須與�
       env: { ...process.env, GITHUB_OUTPUT: path.join(workdir, "out"), ...env },
     }).status;
 
-  it("RULE-014 [6.0] publish job 先檢查 tag，才 install、build、test、publish", () => {
+  it("RULE-014 [6.0] build job 先檢查 tag，才 install、build、test、打包", () => {
     expect(tagStep?.run).toBeDefined();
     expect(versionStep?.run).toBeDefined();
     for (const command of [
       "pnpm install --frozen-lockfile",
       "pnpm run build",
       "pnpm test",
-      "npm publish",
+      "mkdir -p package",
     ]) {
       expect(runStepIndex(command)).toBeGreaterThan(stepIndex(versionStep));
     }
     expect(stepIndex(versionStep)).toBeGreaterThan(stepIndex(tagStep));
+  });
+
+  it("RULE-014 SEC-013 [6.0] 只有 publish job 有發佈權限，而且它只執行 npm publish", () => {
+    expect(publishJob?.needs).toBe("build");
+    expect(publishJob?.permissions?.["id-token"]).toBe("write");
+    const commands = (publishJob?.steps ?? []).flatMap((step) =>
+      step.run === undefined ? [] : [step.run.trim()],
+    );
+    const script = commands.join(" ; ");
+    expect(script).toContain("npm publish package/*.tgz");
+    expect(script).not.toMatch(/pnpm|npm (install|ci|run|test)/);
+    const withIdToken = Object.entries(release.jobs)
+      .filter(([, job]) => job.permissions?.["id-token"] !== undefined)
+      .map(([name]) => name);
+    expect(withIdToken).toEqual(["publish"]);
   });
 
   it.skipIf(!hasSh).each([
@@ -190,6 +210,30 @@ describe("RULE-018: 合併與發佈前的品質關卡：lint、型別檢查、�
     expect(result.stdout).toContain("TS2322");
   });
 });
+
+// C-10：瀏覽器打包可用。Vite 用的是 @vue/compiler-dom 的 esm-bundler 版（production）
+const buildBrowserBundle = async (): Promise<string> => {
+  const { build } = await import("vite");
+  const result = await build({
+    configFile: false,
+    root: ROOT,
+    logLevel: "silent",
+    mode: "production",
+    build: {
+      write: false,
+      minify: false,
+      rolldownOptions: {
+        input: fromRoot("dist", "index.js"),
+        // app build 預設不保留進入點的匯出；這裡要確認 convert 有被打包進來
+        preserveEntrySignatures: "strict",
+      },
+    },
+  });
+  return (Array.isArray(result) ? result : [result])
+    .flatMap((output) => ("output" in output ? output.output : []))
+    .flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : []))
+    .join("\n");
+};
 
 describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別檔與 CLI 指令", () => {
   beforeAll(() => {
@@ -294,41 +338,18 @@ describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別�
     expect(convert('<p class="a">hi</p>', { bodyLess: true })).toBe("p.a hi\n");
   });
 
-  it.fails(
-    "RULE-038 [6.0] CLI 指令：echo '<p class=\"a\">hi</p>' | xhtml2pug --bodyLess",
-    () => {
-      expect(
-        runNode(
-          fromRoot("bin", "xhtml2pug.js"),
-          ["--bodyLess"],
-          '<p class="a">hi</p>',
-        ),
-      ).toEqual({ code: 0, stdout: "p.a hi\n\n", stderr: "" });
-    },
-  );
+  it("RULE-038 [6.0] CLI 指令：echo '<p class=\"a\">hi</p>' | xhtml2pug --bodyLess", () => {
+    expect(
+      runNode(
+        fromRoot("bin", "xhtml2pug.js"),
+        ["--bodyLess"],
+        '<p class="a">hi</p>',
+      ),
+    ).toEqual({ code: 0, stdout: "p.a hi\n\n", stderr: "" });
+  });
 
-  // C-10：瀏覽器打包可用。Phase 3 改成以 npm pack 的 tarball 安裝到暫存專案再 build（MODERNIZATION_BRIEF.md）
   it("RULE-038 [6.0] Vite 的瀏覽器 production build 能打包 dist/：不需要 node: 模組，NODE_ENV 已替換", async () => {
-    const { build } = await import("vite");
-    const result = await build({
-      configFile: false,
-      root: ROOT,
-      logLevel: "silent",
-      mode: "production",
-      build: {
-        write: false,
-        minify: false,
-        rolldownOptions: {
-          input: fromRoot("dist", "index.js"),
-          // app build 預設不保留進入點的匯出；這裡要確認 convert 有被打包進來
-          preserveEntrySignatures: "strict",
-        },
-      },
-    });
-    const code = (Array.isArray(result) ? result : [result])
-      .flatMap((output) => ("output" in output ? output.output : []))
-      .flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : []))
-      .join("\n");
+    const code = await buildBrowserBundle();
     expect(code).toContain("function convert(");
     expect(code).not.toContain("__vite-browser-external");
     expect(code).not.toMatch(/process\.env\.NODE_ENV/);

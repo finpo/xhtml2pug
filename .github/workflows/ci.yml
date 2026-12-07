@@ -1,13 +1,15 @@
 # PR 與 main 的檢查。發佈前的 build、test 在 release-please.yml 另外跑一次；
 # 這裡讓問題在合併前就看得到（#40 的打包錯誤就是一路發佈出去才發現）。
 #
-# Node 版本：還在維護的 LTS。Node 20 已於 2026-04-30 EOL。
+# Node 版本：engines 的最低版本 22（require(esm) 不用旗標）與還在維護的 LTS。
+# action 一律釘 commit SHA（SEC-013：tag 可以被改指到別的 commit），註解寫版號方便更新。
 name: ci
 on:
   pull_request:
   push:
     branches:
       - main
+      - rewrite/v6
 permissions:
   contents: read
 # PR 推新 commit 時取消舊的檢查。main 上每個 commit 各自一組，不會被後面的 push 取消
@@ -24,18 +26,18 @@ jobs:
         node: [22, 24, 26]
     name: test (Node ${{ matrix.node }})
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # pnpm 版本取自 package.json 的 packageManager
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      # ts-jest（isolatedModules）與 Parcel 都只轉譯、不檢查型別，型別錯誤只有這一步擋得下來
       - run: pnpm typecheck
       - run: pnpm run build
+      # 含套件測試：打包後用 ESM import、require(esm)、Vite 瀏覽器 build 各載入一次（RULE-038）
       - run: pnpm test

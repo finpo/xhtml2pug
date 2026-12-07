@@ -9,6 +9,10 @@
 #   tag 要指向 main：GitHub 跑的是 tag 所在 commit 裡的這個檔，舊版本的檔沒有這個觸發；
 #   要發佈的程式碼由下面的 job 另外 checkout `<tag>`。
 #   重跑失敗的 job 沒有用：release 已經存在，release-please 不會再回報 release_created。
+#
+# 有發佈權限（id-token: write）的 job 不跑 install、build、test（SEC-013）：依賴的 install script、
+# build 工具、測試都在沒有權限的 build job 跑，打包成 tarball 交給 publish job，publish job 只執行
+# npm publish。action 一律釘 commit SHA，註解寫版號方便更新。
 on:
   push:
     branches:
@@ -30,12 +34,12 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: release-please-action
-        uses: googleapis/release-please-action@v5.0.0
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
         with:
           release-type: node
 
-  publish:
+  build:
     needs: release-please
     if: >-
       !cancelled() && needs.release-please.result != 'failure' && (
@@ -46,7 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # trusted publishing 用 OIDC 向 npm 證明身分
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       # 輸入都經環境變數傳進 shell，不直接展開在指令裡
       - name: 決定要發佈的 tag
@@ -65,21 +70,19 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ steps.tag.outputs.tag }}
           persist-credentials: false
       # pnpm 版本取自要發佈那個 tag 的 package.json packageManager（沒有這個欄位的舊 tag 會在這一步失敗）
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.1
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # 發佈用的 build 不用快取，避免用到被汙染的快取（npm trusted publishing 與 setup-node 文件的建議）。
       # setup-node v6 起自動快取只限 npm，這裡用 pnpm 本來就不會快取，明確寫出來避免日後改用 npm 時忘記。
-      # trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
       - name: Setup Node.js environment
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
       - name: 確認 tag 與 package.json 的版號一致
         env:
@@ -90,8 +93,40 @@ jobs:
             echo "::error::tag $TAG 與 package.json 的版號 $VERSION 不一致"
             exit 1
           fi
-          npm -v
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
-      - run: npm publish
+      - name: 打包
+        run: |
+          mkdir -p package
+          npm pack --pack-destination package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: package/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing 用 OIDC 向 npm 證明身分
+    steps:
+      # trusted publishing 要 npm 11.5.1 以上，Node 24 內建的就夠
+      - name: Setup Node.js environment
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+      # 只發佈 build job 打包好的 tarball：這個 job 不 checkout、不 install、不執行專案的程式
+      - name: 發佈
+        run: |
+          npm -v
+          npm publish package/*.tgz
