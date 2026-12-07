@@ -5,20 +5,21 @@ export const wrapAttrs = (str?: string) => (str ? `(${str})` : "");
 const allowValue = (str: string) => !/[{}_]/.test(str);
 
 const BACKSLASH = String.fromCharCode(92);
+const TAB = String.fromCharCode(9);
 const CARRIAGE_RETURN = String.fromCharCode(13);
-const LINE_SEPARATOR = 0x2028;
-const PARAGRAPH_SEPARATOR = 0x2029;
-const BYTE_ORDER_MARK = 0xfeff;
 
 /**
- * 寫成 \uXXXX 的字元：看不見、或看起來跟一般空白一樣，原樣寫進 Pug 讀不出來（#72）。屬性值照
- * HTML 規範解碼（#56、#64）後，&nbsp;、&#x200B; 這類 entity 都會變成這種字元。render 結果不變。
+ * 看不見、或看起來跟一般空白一樣的字元（#72）。屬性值照 HTML 規範解碼（#56、#64）後，&nbsp;、
+ * &#x200B; 這類 entity 都會變成這種字元：
+ * - 屬性值裡寫成 \uXXXX，Pug 原始碼看得出來，render 結果不變
+ * - 屬性名稱沒辦法跳脫，有這些字元的名稱不輸出（雙向文字的控制字元能讓原始碼看起來跟實際內容
+ *   不同，Trojan Source）
  *
- * 不跳脫 ZWJ / ZWNJ（U+200C、U+200D）：emoji 組合（👨‍👩‍👧）與波斯文、印度文字要用到，跳脫反而
- * 難讀；全形空白（U+3000）在中文裡常見、看得出來，也不跳脫。只處理 BMP 的字元（逐個 UTF-16
- * code unit 比對），emoji 旗幟用的 tag 字元等不受影響。
+ * 不含 ZWJ / ZWNJ（U+200C、U+200D）：emoji 組合（家庭 emoji 的人物之間就是 ZWJ）與波斯文、印度
+ * 文字要用到；全形空白（U+3000）在中日文裡常見、看得出來；Hangul filler、CGJ 是文字的一部分。
+ * 只處理 BMP 的字元（逐個 UTF-16 code unit 比對），emoji 旗幟用的 tag 字元等不受影響。
  */
-const INVISIBLE_RANGES: Array<[number, number]> = [
+export const INVISIBLE_RANGES: Array<[number, number]> = [
   [0x00, 0x08], // C0 控制字元（Tab、換行、CR 另外處理）
   [0x0b, 0x0c],
   [0x0e, 0x1f],
@@ -26,28 +27,36 @@ const INVISIBLE_RANGES: Array<[number, number]> = [
   [0xa0, 0xa0], // NBSP
   [0xad, 0xad], // soft hyphen
   [0x061c, 0x061c], // Arabic letter mark
+  [0x1680, 0x1680], // Ogham space mark
   [0x180e, 0x180e], // Mongolian vowel separator
   [0x2000, 0x200b], // 各種寬度的空白、零寬空白
   [0x200e, 0x200f], // LRM、RLM
-  [LINE_SEPARATOR, 0x202f], // 行 / 段落分隔字元、雙向文字的嵌入與覆寫、窄 NBSP
-  [0x205f, 0x2064], // 數學用空白、word joiner、看不見的運算子
-  [0x2066, 0x2069], // 雙向文字的隔離
-  [BYTE_ORDER_MARK, BYTE_ORDER_MARK],
+  [0x2028, 0x202f], // 行 / 段落分隔字元、雙向文字的嵌入與覆寫、窄 NBSP
+  [0x205f, 0x206f], // 數學用空白、word joiner、看不見的運算子、雙向文字的隔離、已棄用的格式字元
+  [0xfeff, 0xfeff], // BOM
+  [0xfff9, 0xfffb], // interlinear annotation
 ];
+
+const INVISIBLE = new Set<number>();
+for (const [from, to] of INVISIBLE_RANGES) {
+  for (let code = from; code <= to; code++) INVISIBLE.add(code);
+}
 
 const unicodeEscape = (code: number) =>
   BACKSLASH + "u" + code.toString(16).padStart(4, "0");
 
-/** 引號字串裡不能照寫的字元 → 跳脫後的寫法（引號本身另外處理：只跳脫用來包字串的那一種） */
+/**
+ * 引號字串裡要跳脫的字元 → 跳脫後的寫法（引號本身另外處理：只跳脫用來包字串的那一種）。
+ * 反斜線與 CR 是正確性所必需：反斜線會和後面的字組成跳脫，原樣的 CR 會被 Pug 換成換行。
+ * 其他（Tab 與看不見的字元）原樣寫進去 render 結果也對，跳脫只是讓 Pug 原始碼看得出來。
+ */
 const QUOTED_ESCAPES: Record<string, string> = {
   [BACKSLASH]: BACKSLASH + BACKSLASH,
   [CARRIAGE_RETURN]: BACKSLASH + "r",
-  [String.fromCharCode(9)]: BACKSLASH + "t",
+  [TAB]: BACKSLASH + "t",
 };
-for (const [from, to] of INVISIBLE_RANGES) {
-  for (let code = from; code <= to; code++) {
-    QUOTED_ESCAPES[String.fromCharCode(code)] = unicodeEscape(code);
-  }
+for (const code of INVISIBLE) {
+  QUOTED_ESCAPES[String.fromCharCode(code)] = unicodeEscape(code);
 }
 
 /**
@@ -105,13 +114,8 @@ export const compileTagName = (name: string) =>
 /** 可以不加引號直接寫的屬性名稱字元：英數、HTML 與常見框架會用到的符號、非 ASCII 的字 */
 const ASCII_ATTR_NAME_CHAR = /^[A-Za-z0-9_\-:.@#$*%|?()[\]{}]$/;
 
-/** 行分隔字元、BOM、控制字元與不換行空白：不管有沒有引號都不該出現在名稱裡 */
-const isUnprintable = (code: number) =>
-  code < 0x20 ||
-  (code >= 0x7f && code <= 0xa0) ||
-  code === LINE_SEPARATOR ||
-  code === PARAGRAPH_SEPARATOR ||
-  code === BYTE_ORDER_MARK;
+/** 控制字元與看不見的字元（含行分隔字元、BOM、NBSP、雙向文字的控制字元）：不管有沒有引號都不該出現在名稱裡 */
+const isUnprintable = (code: number) => code < 0x20 || INVISIBLE.has(code);
 
 const isAttrNameChar = (char: string) => {
   const code = char.charCodeAt(0);

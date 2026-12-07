@@ -1,5 +1,6 @@
 import pug from "pug";
 
+import { INVISIBLE_RANGES } from "../compile-attrs";
 import { convert } from "../main";
 import type { PublicOptions } from "../models";
 
@@ -129,7 +130,11 @@ A${CR}B${LINE_SEPARATOR}C`],
     ["行分隔字元", `a${LINE_SEPARATOR}b`],
     [
       "看不見的字元",
-      [0x01, 0x09, 0x7f, 0x85, 0xa0, 0xad, 0x2009, 0x200b, 0x202e, 0x2066, 0xfeff]
+      // 範圍內全部的字元加上 Tab
+      INVISIBLE_RANGES.flatMap(([from, to]) =>
+        Array.from({ length: to - from + 1 }, (_, i) => from + i),
+      )
+        .concat(9)
         .map((code) => `x${String.fromCharCode(code)}`)
         .join(""),
     ],
@@ -185,6 +190,9 @@ A${CR}B${LINE_SEPARATOR}C`],
     ["雙向文字隔離", `a&#x2066;b`, `a${B}u2066b`],
     ["word joiner", `a&#x2060;b`, `a${B}u2060b`],
     ["BOM", `a&#xFEFF;b`, `a${B}ufeffb`],
+    ["Ogham space mark", `a&#x1680;b`, `a${B}u1680b`],
+    ["已棄用的格式字元", `a&#x206A;b`, `a${B}u206ab`],
+    ["interlinear annotation", `a&#xFFF9;b`, `a${B}ufff9b`],
   ])("%s寫成跳脫", (_, value, expected) => {
     expect(toPug(`<div title="${value}"></div>`)).toBe(
       `div(title="${expected}")`
@@ -199,7 +207,10 @@ A${CR}B${LINE_SEPARATOR}C`],
 
   test.each([
     // emoji 組合與波斯文、印度文字要用 ZWJ / ZWNJ，跳脫反而難讀
-    ["ZWJ 組成的 emoji", "👨‍👩‍👧"],
+    [
+      "ZWJ 組成的 emoji",
+      ["👨", "👩", "👧"].join(String.fromCharCode(0x200d)),
+    ],
     ["ZWNJ", `a${String.fromCharCode(0x200c)}b`],
     ["全形空白", `中文${String.fromCharCode(0x3000)}字`],
     ["一般空白與中文", "中文 字"],
@@ -207,6 +218,20 @@ A${CR}B${LINE_SEPARATOR}C`],
     expect(toPug(`<div title="${value}"></div>`)).toBe(
       `div(title="${value}")`
     );
+  });
+
+  test("標籤名稱裡看不見的字元也寫成跳脫", () => {
+    const x = `x${String.fromCharCode(1)}y`;
+    expect(toPug(`<${x}>a</${x}>`)).toBe(`#{"x${B}u0001y"} a`);
+  });
+
+  test.each([
+    ["雙向文字覆寫", 0x202e],
+    ["零寬空白", 0x200b],
+    ["NBSP", 0xa0],
+  ])("屬性名稱裡有%s時不輸出（名稱沒辦法跳脫）", (_, code) => {
+    const name = `a${String.fromCharCode(code)}b`;
+    expect(toPug(`<div ${name}="1" c="2"></div>`)).toBe(`div(c="2")`);
   });
 
   test("不跳脫屬性時，值裡的雙引號不會把屬性提早結束", () => {
