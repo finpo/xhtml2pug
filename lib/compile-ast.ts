@@ -77,6 +77,10 @@ const encodeText = (text: string) =>
 // 改成預設跳脫會改變輸出，也會破壞刻意在 HTML 裡寫 Pug 插值當樣板的用法（#65）。
 // 要改的話：預設跳脫並提供關閉的選項（發 major），或加選項、預設不跳脫
 const compileText = (node: Text, options: CompileOptions) => {
+  // 整個節點只有空白與換行（元素之間排版用的空行）時不輸出：下面會保留文字中間的空行，只有空白
+  // 的節點有兩個以上的換行時就剩一行多出來的 | （#81）。只有空格或一個換行的節點原本就不輸出。
+  // 只看 ASCII 空白；preserveWhitespace 時、pre / textarea 裡（空行是內容）照舊
+  if (!options.preserveWhitespace && !options.preformatted && /^[ \t\n\f\r]*$/.test(node.value)) return "";
   const resultText = node.value
     .split("\n")
     // 砍掉文字最後換行完的空白(index +1 === arr.length)
@@ -186,10 +190,12 @@ const compileTag = (node: Tag, options: CompileOptions) => {
   }
   const textNode = getFirstText(node.children);
   if (!textNode) return tag;
-  const resultText = textNode.value.includes("\n")
-    ? "\n" + compileText(textNode, { ...options, level: options.level + 1 })
-    : " " + compileSingleLineText(textNode, options);
-  return `${tag}${resultText}`;
+  if (textNode.value.includes("\n")) {
+    // 只有空白的文字 compileText 回傳空字串（#81），不要多一個空行
+    const text = compileText(textNode, { ...options, level: options.level + 1 });
+    return text ? `${tag}\n${text}` : tag;
+  }
+  return `${tag} ${compileSingleLineText(textNode, options)}`;
 };
 
 /**
@@ -213,6 +219,9 @@ const normalizeNewlines = (ast: Nodes[]) => {
     if (node.node === Node.Tag) normalizeNewlines(node.children);
   }
 };
+
+// 空白有意義的元素：裡面只有空白的文字（空行）是內容，照舊輸出（#81）
+const PREFORMATTED_TAGS = ["pre", "textarea", "listing"];
 
 export function compileAst(ast: Nodes[], options: ConvertOptions): string {
   normalizeNewlines(ast);
@@ -239,9 +248,14 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
   // 每一行 push 進同一個陣列，不在 reduce 裡 acc.concat：concat 每次複製整個陣列，同一層的
   // 節點很多時是平方時間（#76）；原本 concat(...deepCompile(children)) 還會把整棵子樹的每一行
   // 展開成函式參數，輸出太長時（約 12～16 萬行）超過參數上限丟 RangeError
-  const deepCompile = (ast: Nodes[], level = 0, lines: string[] = []) => {
+  const deepCompile = (
+    ast: Nodes[],
+    level = 0,
+    lines: string[] = [],
+    preformatted = false,
+  ) => {
     for (const node of ast) {
-      const newOptions = { level, ...options };
+      const newOptions = { level, ...options, preformatted };
       switch (node.node) {
         case Node.Doctype:
           lines.push(compileDoctype(node, newOptions));
@@ -267,10 +281,13 @@ export function compileAst(ast: Nodes[], options: ConvertOptions): string {
         case Node.Comment:
           lines.push(compileComment(node, newOptions));
           break;
-        case Node.Tag:
-          lines.push(compileTag(node, newOptions));
-          deepCompile(getNodesWithoutText(node.children), level + 1, lines);
+        case Node.Tag: {
+          const inside =
+            preformatted || PREFORMATTED_TAGS.includes(node.name.toLowerCase());
+          lines.push(compileTag(node, { ...newOptions, preformatted: inside }));
+          deepCompile(getNodesWithoutText(node.children), level + 1, lines, inside);
           break;
+        }
       }
     }
     return lines;

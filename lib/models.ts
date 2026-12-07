@@ -89,4 +89,8 @@ export interface IndentOptions {
   symbol: string;
 }
 
-export type CompileOptions = ConvertOptions & IndentOptions;
+export type CompileOptions = ConvertOptions &
+  IndentOptions & {
+    /** 在 pre、textarea 這類空白有意義的元素裡（#81） */
+    preformatted?: boolean;
+  };
