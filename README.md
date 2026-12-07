@@ -114,7 +114,7 @@ const pug = convert(html, { symbol: '\t' });
 
 Two defaults differ from the CLI: `attrComma` and `doubleQuotes` are `true` in the API and `false` in the CLI.
 
-Without `bodyLess`, content that is not already inside `<html>` is wrapped into `html > body`; a `<!DOCTYPE>` (and comments around it) stays outside, and anything outside `<head>` / `<body>` is moved into `body`. The `vue` parser drops `<!DOCTYPE>`, since Vue templates do not have one.
+Without `bodyLess`, if the input has no `<html>` element, it is wrapped into `html > body`: a leading `<!DOCTYPE>` (and comments around it) stays outside, a top-level `<head>` is kept, and everything else (including the content of a top-level `<body>`) goes into `body` in its original order. The `vue` parser drops `<!DOCTYPE>`, since Vue templates do not have one.
 
 `PublicOptions` is not exported. To type an options object, use `NonNullable<Parameters<typeof convert>[1]>`.
 

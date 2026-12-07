@@ -40,6 +40,48 @@ test.each([
 });
 
 test.each([
+  // 只找最上層的 head / body：原本往深處找，外層的 div 被當成 body、其他內容被丟掉
+  [
+    `<div><body><p>a</p></body></div><p>b</p>`,
+    `html\n  body\n    div\n      body\n        p a\n    p b`,
+  ],
+  // 多出來的 head / body 拆開、內容放進 body
+  [
+    `<body class="a"><p>x</p></body><body class="b"><p>y</p></body>`,
+    `html\n  body.a\n    p x\n    p y`,
+  ],
+  [
+    `<head><title>t</title></head><head><meta charset="utf-8"></head><p>a</p>`,
+    `html\n  head\n    title t\n  body\n    meta(charset="utf-8")\n    p a`,
+  ],
+  // head 寫在 body 後面時移到前面
+  [
+    `<body><p>a</p></body><head><title>t</title></head>`,
+    `html\n  head\n    title t\n  body\n    p a`,
+  ],
+])("head / body 的位置：%j", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+test.each([
+  // doctype 附近的空行不輸出成 |
+  [`<!DOCTYPE html>\n\n<p>a</p>`, `doctype html\nhtml\n  body\n    p a`],
+  [`\n\n<!DOCTYPE html>\n\n<p>a</p>`, `doctype html\nhtml\n  body\n    p a`],
+  // doctype 前面有內容時瀏覽器忽略它，照原本的做法包進 body
+  [`<p>a</p><!DOCTYPE html>`, `html\n  body\n    p a\n    doctype html`],
+])("doctype 附近：%j", (html, expected) => {
+  expect(toPug(html)).toBe(expected);
+});
+
+test("最上層只有 NBSP 的文字是內容，不當成空白丟掉", () => {
+  const nbsp = String.fromCharCode(0xa0);
+  // 不經過 trimEnd：JS 的 trim 也會去掉 NBSP
+  expect(convert(`<head><title>t</title></head>${nbsp}`)).toBe(
+    `html\n  head\n    title t\n  body ${nbsp}\n`,
+  );
+});
+
+test.each([
   [`<p>a</p>`, `html\n  body\n    p a`],
   [`<body class="x"><p>a</p></body>`, `html\n  body.x\n    p a`],
   [
