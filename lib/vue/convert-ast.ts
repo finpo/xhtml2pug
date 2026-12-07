@@ -135,37 +135,33 @@ const parseInterpolation = (child: InterpolationNode): Text => ({
 });
 
 export function convertVueAst(ast: RootNode): Nodes[] {
-  const deepConvert = (children: TemplateChildNode[]): Nodes[] =>
-    children.reduce<Nodes[]>((acc, child) => {
-      if (isText(child)) {
-        return acc.concat(parseText(child));
-      }
+  const convertChild = (child: TemplateChildNode): Nodes | undefined => {
+    if (isText(child)) return parseText(child);
+    if (isInterpolation(child)) return parseInterpolation(child);
+    if (isComment(child)) return parseComment(child);
+    if (isElement(child) && child.tag === "script") return parseScript(child);
+    if (isElement(child) && child.tag === "style") return parseStyle(child);
 
-      if (isInterpolation(child)) {
-        return acc.concat(parseInterpolation(child));
-      }
+    /* istanbul ignore else */
+    if (isElement(child)) {
+      const children = deepConvert(child.children);
+      return parseTag(child, children as Array<Tag | Text>);
+    }
 
-      if (isComment(child)) {
-        return acc.concat(parseComment(child));
-      }
+    console.error(child);
+    return undefined;
+  };
 
-      if (isElement(child) && child.tag === "script") {
-        return acc.concat(parseScript(child));
-      }
-
-      if (isElement(child) && child.tag === "style") {
-        return acc.concat(parseStyle(child));
-      }
-
-      /* istanbul ignore else */
-      if (isElement(child)) {
-        const children = deepConvert(child.children);
-        return acc.concat(parseTag(child, children as Array<Tag | Text>));
-      }
-
-      console.error(child);
-      return acc;
-    }, []);
+  // 用 push 累積，不在 reduce 裡 acc.concat：concat 每次複製整個陣列，同一層的節點很多時
+  // 是平方時間（#76）
+  const deepConvert = (children: TemplateChildNode[]): Nodes[] => {
+    const nodes: Nodes[] = [];
+    for (const child of children) {
+      const node = convertChild(child);
+      if (node) nodes.push(node);
+    }
+    return nodes;
+  };
 
   return deepConvert(ast.children);
 }
