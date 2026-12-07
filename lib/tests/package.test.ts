@@ -72,16 +72,46 @@ console.log(convert(${JSON.stringify(html)}, { bodyLess: true }));`;
   expect(node(["-e", script])).toBe(expected);
 });
 
-test("CLI 從 stdin 讀 HTML", () => {
-  const bin = path.join(
-    "node_modules",
-    "@finpo",
-    "xhtml2pug",
-    "bin",
-    "xhtml2pug.js",
-  );
+const bin = path.join(
+  "node_modules",
+  "@finpo",
+  "xhtml2pug",
+  "bin",
+  "xhtml2pug.js",
+);
 
+// 直接拿結束碼與 stdout / stderr；input 給空字串等於 stdin 立刻結束（終端機裡沒有 pipe 時也一樣讀到空字串）
+const cli = (args: string[], input: string) =>
+  spawnSync(process.execPath, [bin, ...args], {
+    cwd: workDir,
+    encoding: "utf-8",
+    input,
+  });
+
+test("CLI 從 stdin 讀 HTML", () => {
   expect(node([bin, "--bodyLess"], html)).toBe(expected);
+});
+
+test("CLI 沒有 stdin 時 --version 印出版本號（#53）", () => {
+  const { version } = JSON.parse(
+    fs.readFileSync(
+      path.join(workDir, "node_modules", "@finpo", "xhtml2pug", "package.json"),
+      "utf-8",
+    ),
+  );
+  const result = cli(["--version"], "");
+
+  expect({ status: result.status, stdout: result.stdout.trim() }).toEqual({
+    status: 0,
+    stdout: version,
+  });
+});
+
+test("CLI 沒有 stdin 時 --help 印出說明", () => {
+  const result = cli(["--help"], "");
+
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("--bodyLess");
 });
 
 // .cts 走 require 那條解析路徑；CommonJS 的 TypeScript 專案要 nodenext 才能 require ESM
