@@ -10,7 +10,7 @@ import type {
 } from "@vue/compiler-dom";
 import { parse } from "@vue/compiler-dom";
 
-import type { Attr, Comment, Nodes, PublicOptions, Script, Style, Tag, Text } from "../models";
+import type { Attr, Comment, Nodes, Script, Style, Tag, Text } from "../models";
 import { Node } from "../models";
 
 const NodeTypes = {
@@ -30,9 +30,6 @@ const isComment = (child: TemplateChildNode): child is CommentNode =>
   child.type === NodeTypes.COMMENT;
 const isAttr = (attr: AttributeNode | DirectiveNode): attr is AttributeNode =>
   attr.type === NodeTypes.ATTRIBUTE;
-const isDirective = (
-  attr: AttributeNode | DirectiveNode
-): attr is DirectiveNode => attr.type === NodeTypes.DIRECTIVE;
 const isInterpolation = (
   child: TemplateChildNode
 ): child is InterpolationNode => child.type === NodeTypes.INTERPOLATION;

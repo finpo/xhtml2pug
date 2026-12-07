@@ -107,7 +107,9 @@ describe.each(OPTION_SETS)("不可信的 HTML 不會變成程式（%s）", (_, o
         }
       })();
       if (source === null) return;
-      throw new Error(`Pug 編不過：${(error as Error).message}\n${source}`);
+      throw new Error(`Pug 編不過：${(error as Error).message}\n${source}`, {
+        cause: error,
+      });
     }
     expect(result.called).toBe(0);
   });

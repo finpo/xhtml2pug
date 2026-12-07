@@ -18,8 +18,9 @@ function generateTests(parser: "html" | "vue") {
       try {
         const optionsPath = path.join(dir, inputFile.replace(".html", ".json"));
         options = JSON.parse(fs.readFileSync(optionsPath, "utf-8"));
-        // eslint-disable-next-line no-empty
-      } catch (e) {}
+      } catch {
+        // 沒有同名的 .json 就用預設選項
+      }
 
       return [
         `parser ${parser}: should convert ${inputFile} to match snapshot`,
