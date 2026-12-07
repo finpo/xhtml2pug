@@ -71,3 +71,13 @@ test("任何位置截斷的 HTML 都不丟例外", () => {
     expect(() => toPug(html.slice(0, i))).not.toThrow();
   }
 });
+
+test("註解前面的內容很多時不丟例外", () => {
+  // tokenizeHtml 每次解析到下一個 <!--，這一段的 token 很多（這裡約 25 萬個）時，
+  // 用展開運算子 push(...tokens) 會超過函式參數的上限，丟 RangeError
+  const html = "<i>x</i>".repeat(50_000) + "<!-- c -->";
+  const pugSrc = toPug(html);
+
+  expect(pugSrc.endsWith("i x\n// c")).toBe(true);
+  expect(pugSrc.split("\n")).toHaveLength(50_001);
+});

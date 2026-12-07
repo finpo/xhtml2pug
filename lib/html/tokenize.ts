@@ -18,8 +18,12 @@ type Token = Tokenizer.AnyToken;
 // 瀏覽器的規則（規範的 comment 系列 tokenizer 狀態）：<!-->、<!---> 是空註解；其他註解在
 // 第一個 --> 或 --!> 結束；到文件結尾都沒結束時，內容延伸到結尾，但最後的 -、--、--! 不算
 const COMMENT_START = "<!--";
-const COMMENT_END = /--!?>/g;
 const TRAILING_COMMENT_END = /--!?$|-$/;
+
+// hyntax 的 State.currentContext 型別是 string，用它自己的 context 型別宣告，打錯字時 typecheck 抓得到
+const DATA_CONTEXT: Tokenizer.ContextTypes.Data = "tokenizer-context:data";
+const COMMENT_CONTENT_CONTEXT: Tokenizer.ContextTypes.CommentContent =
+  "tokenizer-context:comment-content";
 
 const findCommentEnd = (html: string, contentStart: number) => {
   for (const abrupt of [">", "->"]) {
@@ -27,8 +31,10 @@ const findCommentEnd = (html: string, contentStart: number) => {
       return { index: contentStart, text: abrupt };
     }
   }
-  COMMENT_END.lastIndex = contentStart;
-  const match = COMMENT_END.exec(html);
+  // 每次建立新的 regex：g 旗標的 regex 靠 lastIndex 決定起點，共用一個容易互相干擾
+  const commentEnd = /--!?>/g;
+  commentEnd.lastIndex = contentStart;
+  const match = commentEnd.exec(html);
   return match ? { index: match.index, text: match[0] } : undefined;
 };
 
@@ -45,7 +51,7 @@ const commentToken = (
 
 // 從 html 的 position 開始、在 data context 的 state（與 hyntax 自己的初始 state 相同）
 const dataState = (position: number): Tokenizer.State => ({
-  currentContext: "tokenizer-context:data",
+  currentContext: DATA_CONTEXT,
   contextParams: {},
   decisionBuffer: "",
   accumulatedContent: "",
@@ -67,10 +73,12 @@ export function tokenizeHtml(html: string): Token[] {
     const chunk = tokenize(html.slice(position, contentStart), state, {
       isFinalChunk: false,
     });
-    tokens.push(...chunk.tokens);
+    // 不用 push(...chunk.tokens)：一段的 token 很多時（<!-- 前面是很長的內容）會超過函式參數的
+    // 上限丟 RangeError；也不每段 concat，註解多的時候會變平方時間
+    for (const token of chunk.tokens) tokens.push(token);
     state = chunk.state;
     position = contentStart;
-    if (state.currentContext !== "tokenizer-context:comment-content") continue;
+    if (state.currentContext !== COMMENT_CONTENT_CONTEXT) continue;
 
     // hyntax 剛在 next 產生 comment-start，接下來由這裡處理
     const end = findCommentEnd(html, contentStart);
