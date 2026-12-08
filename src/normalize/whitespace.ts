@@ -237,8 +237,10 @@ export function normalizeWhitespace(
   const NO_EDGES: Edges = { prev: false, next: false };
 
   /**
-   * 正在處理的兄弟節點清單與它的 neighborsOf。一次只處理一個清單（fillChildren、最上層的迴圈），
-   * 記住最近的一個就夠；第一次用到時才算
+   * 最近用過的兄弟節點清單與它的 neighborsOf，第一次用到時才算。以陣列本身比對，換了清單就重算，
+   * 所以結果永遠正確（陣列不會被修改）。只記一個就夠快，前提是清單一次處理一個：convert() 不遞迴、
+   * 只把元素放進 pending，由 fillChildren 逐一處理。改成遞迴或交錯處理多個清單時會一直重算
+   * （又變回平方時間，#105），要改成每個清單算一次再傳進去
    */
   let cachedSiblings: readonly Node[] | undefined;
   let cachedNeighbors: Neighbors = { prev: [], next: [] };
