@@ -43,6 +43,42 @@ const F4_PATTERNS: readonly RegExp[] = [
 
 const TAG_SPACE = /[\t\n\f\r ]/;
 
+/** Pug 的文字區塊（`script.`、`style.`、`script(type="x").`）：底下縮排更深的行是內容 */
+const PUG_TEXT_BLOCK = /^[\w#.:-]*(?:\(.*\))?\.$/;
+
+/**
+ * 拿掉 Pug 的註解區塊：`//` 開頭的那一行與底下縮排更深的行。文字區塊裡 `//` 開頭的行是內容
+ * （例如 script 裡的 JS 註解），照樣保留。結尾的換行不動
+ */
+function stripPugComments(output: string): string {
+  const body = output.endsWith("\n") ? output.slice(0, -1) : output;
+  const kept: string[] = [];
+  let commentAt = -1; // 正在略過的註解區塊的縮排
+  let textAt = -1; // 正在保留的文字區塊的縮排
+  for (const line of body.split("\n")) {
+    const content = line.trimStart();
+    const indent = line.length - content.length;
+    if (commentAt >= 0) {
+      if (content === "" || indent > commentAt) continue;
+      commentAt = -1;
+    }
+    if (textAt >= 0) {
+      if (content === "" || indent > textAt) {
+        kept.push(line);
+        continue;
+      }
+      textAt = -1;
+    }
+    if (content.startsWith("//")) {
+      commentAt = indent;
+      continue;
+    }
+    if (content !== "." && PUG_TEXT_BLOCK.test(content)) textAt = indent;
+    kept.push(line);
+  }
+  return kept.join("\n") + (body === output ? "" : "\n");
+}
+
 /**
  * F7 會改變結果的寫法（html parser）：開始標籤裡、引號外、後面不是 `>` 的 `/`，以及未加引號、
  * 含 `/` 的屬性值（`href=/x`、`src=a.png/>`）。script / style 裡的 `</x` 由 F3 的條件涵蓋
@@ -133,6 +169,17 @@ export const APPROVED_DIFFERENCES: readonly ApprovedDifference[] = [
           ).trimEnd();
         })
         .join("\n"),
+  },
+  {
+    id: "RULE-036",
+    description:
+      "#102：NODE_ENV=production 時 5.3.7 的 vue parser 丟掉註解（共用的 @vue/compiler-dom 載入 production build），6.0 一律保留",
+    // 5.3.7 與 6.0 在同一個 process 共用 @vue/compiler-dom，無法讓 5.3.7 單獨用非 production 的 build；
+    // 改成只在 production、vue parser 時抹平註解區塊。一般模式下註解照樣逐字比對
+    normalize: (output, { options }) =>
+      process.env["NODE_ENV"] === "production" && options["parser"] === "vue"
+        ? stripPugComments(output)
+        : output,
   },
 ];
 
