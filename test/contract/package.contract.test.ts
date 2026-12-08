@@ -147,7 +147,10 @@ describe("RULE-014: package.json 版號是發佈的唯一依據，tag 必須與�
       step.run === undefined ? [] : [step.run.trim()],
     );
     const script = commands.join(" ; ");
-    expect(script).toContain("npm publish package/*.tgz");
+    // tarball 的路徑要以 ./ 開頭：`package/x.tgz` 這種「名稱/名稱」的參數，npm 會當成 GitHub 的
+    // 簡寫，改用 git 去抓（6.0.0 第一次發佈就是這樣失敗的，#113）
+    expect(script).toContain("npm publish ./package/*.tgz");
+    expect(script).not.toMatch(/npm publish (?!\.\/)[\w.-]+\//);
     expect(script).not.toMatch(/pnpm|npm (install|ci|run|test)/);
     const withIdToken = Object.entries(release.jobs)
       .filter(([, job]) => job.permissions?.["id-token"] !== undefined)

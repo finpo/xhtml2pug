@@ -128,8 +128,9 @@ jobs:
         with:
           name: package
           path: package
-      # 只發佈 build job 打包好的 tarball：這個 job 不 checkout、不 install、不執行專案的程式
+      # 只發佈 build job 打包好的 tarball：這個 job 不 checkout、不 install、不執行專案的程式。
+      # 路徑要以 ./ 開頭：`package/x.tgz` 會被 npm 當成 GitHub 的簡寫，改用 git 去抓（#113）
       - name: 發佈
         run: |
           npm -v
-          npm publish package/*.tgz
+          npm publish ./package/*.tgz
