@@ -187,16 +187,18 @@ describe("RULE-018: 合併與發佈前的品質關卡：lint、型別檢查、�
     });
   });
 
-  it("RULE-018 [6.0] CI 依序執行 install、lint、typecheck、build、test", () => {
+  it("RULE-018 [6.0] CI 依序執行 install、lint、typecheck、build、test，再用 NODE_ENV=production 跑一次 test", () => {
     const runs = (ci.jobs["test"]?.steps ?? []).flatMap((s) =>
-      s.run ? [s.run.trim()] : [],
+      s.run ? [[s.run.trim(), s.env?.["NODE_ENV"]]] : [],
     );
     expect(runs).toEqual([
-      "pnpm install --frozen-lockfile",
-      "pnpm lint",
-      "pnpm typecheck",
-      "pnpm run build",
-      "pnpm test",
+      ["pnpm install --frozen-lockfile", undefined],
+      ["pnpm lint", undefined],
+      ["pnpm typecheck", undefined],
+      ["pnpm run build", undefined],
+      ["pnpm test", undefined],
+      // @vue/compiler-dom 依 NODE_ENV 選 build，production 也要跑過（#102）
+      ["pnpm test", "production"],
     ]);
   });
 
