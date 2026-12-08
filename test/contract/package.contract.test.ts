@@ -156,9 +156,10 @@ describe("RULE-014: package.json 版號是發佈的唯一依據，tag 必須與�
   it("RULE-014 [6.0] 補發（tag、手動）時 release-please 被 skip，publish 照樣在 build 成功後執行", () => {
     // 沒寫 if 的 job 預設是 success()：上上一層（release-please）被 skip 時它也被 skip，
     // build 靠 !cancelled() 照跑，publish 卻不跑（actions/runner#2205；#106）
-    const condition = publishJob?.if ?? "";
-    expect(condition).toContain("!cancelled()");
-    expect(condition).toContain("needs.build.result == 'success'");
+    // 比對完整字串：只檢查片段的話，寫成 `!cancelled() || …` 也會通過
+    expect(publishJob?.if).toBe(
+      "${{ !cancelled() && needs.build.result == 'success' }}",
+    );
   });
 
   it.skipIf(!hasSh).each([
