@@ -114,6 +114,17 @@ describe("C-13：線性時間與深層巢狀（SEC-006、SEC-007、SEC-009）", 
     ["連續 CR", `<p>${"a\r".repeat(SIZE / 2)}</p>`],
     ["大量註解", "<!---->".repeat(SIZE / 7)],
     ["同層大量節點", "<i></i>".repeat(SIZE / 7)],
+    // #105：只有空白的文字與略過的節點交錯時，找兩側最近的內容不能每個位置各自往外掃
+    ["空白與註解交錯", `<p>a${" <!---->".repeat(SIZE / 8)} b</p>`],
+    ["最上層的空白與註解交錯", `a${" <!---->".repeat(SIZE / 8)} b`],
+    [
+      "空白與 template 交錯",
+      `<p>a${" <template></template>".repeat(SIZE / 22)} b</p>`,
+    ],
+    [
+      "空白與 script 交錯",
+      `<p>a${" <script></script>".repeat(SIZE / 18)} b</p>`,
+    ],
   ] as const;
 
   it.each(inputs)(
