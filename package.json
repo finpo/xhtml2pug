@@ -1,6 +1,6 @@
 {
   "name": "@finpo/xhtml2pug",
-  "version": "5.3.7",
+  "version": "6.0.0",
   "description": "library for convert html2pug",
   "type": "module",
   "files": [
