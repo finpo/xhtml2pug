@@ -103,7 +103,8 @@ describe("RULE-009: CLI 縮排單位與 --spaces 必須是正整數", () => {
     });
   });
 
-  it.each(["0", "-1", "1.5", "abc", ""])(
+  // `0x4`、`1e1`、前後的空白：Number() 會接受，但不是 README 寫的「1 到 32 的整數」（#108）
+  it.each(["0", "-1", "1.5", "abc", "", "0x4", "1e1", " 4", "4 "])(
     "RULE-009 [6.0] --spaces=%j 時 exit 1，stdout 沒有輸出",
     async (spaces) => {
       const result = await runCli([`--spaces=${spaces}`], html);

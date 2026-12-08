@@ -115,7 +115,8 @@ const ownVersion = (): string =>
 const indentSymbol = (tabs: boolean, spaces: string): string => {
   if (tabs) return "\t";
   const count = Number(spaces);
-  if (spaces.trim() === "" || !Number.isInteger(count) || count <= 0) {
+  // 只收十進位數字：Number() 也接受 `0x4`、`1e1` 與前後的空白（#108）
+  if (!/^\d+$/.test(spaces) || count <= 0) {
     usage(`--spaces must be a positive integer (got ${spaces})`);
   }
   if (count > MAX_SPACES) {
@@ -188,6 +189,13 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
 
 /** bin/xhtml2pug.js 的進入點：把 process 接到 run() */
 export async function main(): Promise<void> {
+  // 讀的一方先關閉（`xhtml2pug | head -1`）時寫入是 EPIPE：輸出已經沒人要，與 5.3.7 相同安靜結束。
+  // 沒處理的話是 unhandled 'error'，印出 stack 與絕對路徑（#108）。其他寫入錯誤照一般錯誤印一行
+  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "EPIPE") return;
+    process.stderr.write(errorLine(error));
+    process.exitCode = 1;
+  });
   process.exitCode = await run(process.argv.slice(2), {
     readStdin: readProcessStdin,
     stdout: (text) => process.stdout.write(text),

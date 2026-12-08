@@ -1,7 +1,7 @@
 // 驗收測試：package.json、CI 與發佈流程（RULE-014、018、038、039、040）。
 // 慣例見 options.contract.test.ts 開頭。這裡大多是設定檔的檢查，會實際執行 workflow 的 shell、
 // tsc、npm pack 與 build 出來的套件。
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -375,6 +375,28 @@ describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別�
         '<p class="a">hi</p>',
       ),
     ).toEqual({ code: 0, stdout: "p.a hi\n\n", stderr: "" });
+  });
+
+  // 讀的一方先關閉（`xhtml2pug < big.html | head -1`）時，之後的寫入是 EPIPE。5.3.7 安靜結束；
+  // 沒處理 stdout 的 error 時會印出 stack 與絕對路徑（#108）
+  it("RULE-019 [6.0] 讀的一方先關閉輸出時安靜結束：stderr 空白、exit 0", async () => {
+    const child = spawn(
+      process.execPath,
+      [fromRoot("bin", "xhtml2pug.js"), "--bodyLess"],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    // 讀到第一段輸出就關掉（輸出遠大於管線的緩衝區，後面的寫入一定失敗）
+    child.stdout.once("data", () => child.stdout.destroy());
+    child.stdin.end("<p>x</p>\n".repeat(200_000));
+    const code = await new Promise<number | null>((resolve) => {
+      child.on("close", resolve);
+    });
+    expect(stderr).toBe("");
+    expect(code).toBe(0);
   });
 
   it("RULE-038 [6.0] Vite 的瀏覽器 production build 能打包 dist/：不需要 node: 模組，NODE_ENV 已替換", async () => {
