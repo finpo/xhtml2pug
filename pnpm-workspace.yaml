@@ -1,11 +1,13 @@
 # pnpm 設定（這個 repo 不是 monorepo，沒有 packages 欄位）。
 
-# 依賴的 build script 預設不跑；沒列在這裡的會讓 install 失敗（strictDepBuilds）。
-# 下面幾個都是用 optional dependencies 提供預先編好的 binary，build script 只是
-# 找不到 binary 時的備援，不跑也能 build，所以明確設成不跑。
-allowBuilds:
-  '@parcel/watcher': false
-  '@swc/core': false
-  lmdb: false
-  msgpackr-extract: false
-  unrs-resolver: false
+# 依賴的 build script 預設不跑；沒列在這裡、卻有 build script 的依賴會讓 install 失敗
+# （strictDepBuilds），新增依賴時才會發現，再明確決定要不要跑（RULE-040）。
+# 6.0 拿掉 Parcel 之後，目前沒有任何依賴需要 build script。
+allowBuilds: {}
+
+# 最短發佈期限（pnpm 預設一天）的例外，只列確切版本。
+# - @finpo/xhtml2pug@5.3.7：測試拿它當 5.3.7 的參照實作（devDependencies 的 xhtml2pug-5）。
+#   它是本 repo 的發佈流程從 v5.3.7 tag 建置的，lockfile 鎖住 integrity；剛發佈還在期限內，
+#   CI 的 pnpm install --frozen-lockfile 會被擋。
+minimumReleaseAgeExclude:
+  - '@finpo/xhtml2pug@5.3.7'

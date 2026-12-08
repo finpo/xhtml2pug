@@ -1,0 +1,13 @@
+{
+  // RULE-018 的驗收：這個 fixture 故意含型別錯誤，pnpm typecheck 使用的 tsc 必須擋下來
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["index.ts"]
+}

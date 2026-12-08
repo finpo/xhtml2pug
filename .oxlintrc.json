@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true,
+    "node": true
+  },
+  "options": {
+    "denyWarnings": true
+  },
+  "rules": {
+    // Vitest 的 expect(value, message) 第二個參數是失敗時的說明
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }]
+  },
+  "ignorePatterns": ["dist/**", "data/**", "coverage/**", "test/fixtures/**"]
+}

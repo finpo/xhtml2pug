@@ -1,0 +1,11 @@
+# 測試資料：格式一改就會改變轉換結果
+data/
+test/fixtures/
+dist/
+coverage/
+pnpm-lock.yaml
+CHANGELOG.md
+# 沿用 5.x 的檔案（README、workflow、pnpm 設定），scaffold 不改動它們的格式
+README.md
+.github/
+pnpm-workspace.yaml

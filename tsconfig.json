@@ -1,21 +1,30 @@
 {
+  // 型別檢查用（pnpm typecheck：tsc --noEmit），涵蓋原始碼、測試與設定檔。
+  // build 用 tsconfig.build.json（只含 src/，輸出 dist/）。
   "compilerOptions": {
-    // engines 是 Node 20.19 / 22.12 以上，ES2023 的語法都支援。TS 6 不指定 target 時預設 ES2025
-    "target": "ES2023",
-    // 由 Parcel 打包。寫明，不靠預設：TS 5 在 target 高於 ES5 時預設 classic 解析，找不到套件
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    // TS 6 起 strict 預設就是開的，寫明避免依賴預設值
-    "strict": true,
-    // Parcel 的 @parcel/transformer-typescript-types 產生 .d.ts 時，內部用了 TS 6 棄用的
-    // outFile 與 moduleResolution=node10（不是這裡的設定），沒有這行 build 會一直警告。
-    // 要升 TS 7 前得先換掉產生型別的方式
-    "ignoreDeprecations": "6.0",
-    "esModuleInterop": true,
+    // engines 是 Node >=22.12.0（RULE-039 的 6.0 處置），ES2023 的語法與內建函式都支援
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // 原始碼用 .ts 副檔名互相匯入，tsc 輸出時改寫成 .js
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
     "isolatedModules": true,
-    "types": ["node", "jest"],
-    "typeRoots": ["node_modules/@types", "lib/typings"]
+    // 每個匯出都寫明型別，.d.ts 不依賴型別推論
+    "isolatedDeclarations": true,
+    "declaration": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    // cli.ts 與測試需要 Node 的型別；函式庫不匯入 node: 模組由 test/contract/package.contract.test.ts 檢查
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noEmit": true
   },
-  // 只檢查原始碼；不寫的話會連 dist/ 的 build 產物一起檢查
-  "include": ["lib"]
+  "include": ["src", "test", "vitest.config.ts"],
+  // 故意含型別錯誤的 fixture（RULE-018 的驗收測試用），不列入整體檢查
+  "exclude": ["test/fixtures"]
 }

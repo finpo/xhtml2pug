@@ -1,0 +1,14 @@
+{
+  // RULE-038 的驗收：使用端以套件名稱匯入，型別從 dist/index.d.ts 取得（需要先 build）
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["index.ts"]
+}

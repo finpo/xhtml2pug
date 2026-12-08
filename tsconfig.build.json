@@ -1,0 +1,11 @@
+{
+  // pnpm run build：tsc 直接輸出 ESM 與 .d.ts 到 dist/，不打包（REIMAGINED_ARCHITECTURE.md §3）
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": false
+  },
+  "include": ["src"],
+  "exclude": []
+}
