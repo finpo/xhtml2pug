@@ -109,6 +109,9 @@ jobs:
 
   publish:
     needs: build
+    # 補發（tag、手動）時 release-please 被 skip。沒寫 if 的 job 預設是 success()，上上一層被 skip
+    # 它也跟著 skip（actions/runner#2205），所以明確只看 build 的結果（#106）
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
