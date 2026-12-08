@@ -18,6 +18,8 @@
     },
     "./package.json": "./package.json"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "repository": "https://github.com/finpo/xhtml2pug",
   "author": {
     "email": "ausir@finpo.com.tw",

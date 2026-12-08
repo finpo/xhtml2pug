@@ -49,6 +49,8 @@ interface PackageJson {
   readonly version: string;
   readonly type: string;
   readonly exports: unknown;
+  readonly main?: string;
+  readonly types?: string;
   readonly bin: unknown;
   readonly files: readonly string[];
   readonly engines: { readonly node: string };
@@ -300,6 +302,20 @@ describe("RULE-038: 發佈套件的對外契約：單一 ESM 進入點、型別�
     const result = runTsc("test/fixtures/consumer");
     expect(result.stdout + result.stderr).toBe("");
     expect(result.status).toBe(0);
+  });
+
+  // TS 的 moduleResolution: node（node10）與舊的打包工具不讀 exports，只看頂層 main / types。5.3.7 有這兩個
+  // 欄位，舊的 Vue / webpack 專案常用這個設定（#107）。這裡的 TypeScript 7 已經拿掉 node10、無法直接編譯，
+  // 改成檢查兩個欄位與 exports 指向同樣、而且存在的檔案（TS 6 的實際編譯結果記在 #107 的 PR）
+  it("RULE-038 [6.0] 頂層 main / types 與 exports 指向同樣的檔案（給不讀 exports 的舊解析方式）", () => {
+    const entry = (
+      pkg.exports as Readonly<Record<string, Readonly<Record<string, string>>>>
+    )["."];
+    expect(pkg.main).toBe(entry?.["default"]);
+    expect(pkg.types).toBe(entry?.["types"]);
+    for (const file of [pkg.main, pkg.types]) {
+      expect(existsSync(fromRoot(file ?? "(missing)"))).toBe(true);
+    }
   });
 
   it("RULE-038 [6.0] npm pack 只含 dist、bin、README、package.json（沒有原始碼與測試）", () => {
