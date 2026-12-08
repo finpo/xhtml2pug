@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [6.0.0](https://github.com/finpo/xhtml2pug/compare/v5.3.7...v6.0.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* 6.0：重建成單一 ESM 套件，從 fork 獨立 ([#101](https://github.com/finpo/xhtml2pug/issues/101))
+
+### Features
+
+* 6.0：重建成單一 ESM 套件，從 fork 獨立 ([#101](https://github.com/finpo/xhtml2pug/issues/101)) ([d48e3a4](https://github.com/finpo/xhtml2pug/commit/d48e3a4ac4aab345985d1b38bd3f9d075f6807fb))
+
+
+### Bug Fixes
+
+* CLI 的輸出被提早關閉時安靜結束；--spaces 只收十進位整數 ([#112](https://github.com/finpo/xhtml2pug/issues/112)) ([1a10de1](https://github.com/finpo/xhtml2pug/commit/1a10de1b2ec170064448e7418f23a4b0d3c256d9)), closes [#108](https://github.com/finpo/xhtml2pug/issues/108)
+* html parser 的空白處理改成線性時間 ([#109](https://github.com/finpo/xhtml2pug/issues/109)) ([d4b0b73](https://github.com/finpo/xhtml2pug/commit/d4b0b732837c37299a96627635234f4806109285))
+* package.json 補頂層 main / types ([#111](https://github.com/finpo/xhtml2pug/issues/111)) ([972f110](https://github.com/finpo/xhtml2pug/commit/972f110d0af73227d60607cb8333db07eefb1cdb)), closes [#107](https://github.com/finpo/xhtml2pug/issues/107)
+
 ## [5.3.7](https://github.com/finpo/xhtml2pug/compare/v5.3.6...v5.3.7) (2026-12-07)
 
 
