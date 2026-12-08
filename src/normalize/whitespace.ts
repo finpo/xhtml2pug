@@ -138,28 +138,50 @@ const ASCII_SPACE_END = /[\t\n\f\r ]$/;
 type Neighbor = "inline" | "block" | "none";
 
 /**
- * 從 from 往 step 方向找最近的、會顯示的兄弟節點：註解、script / style、預設不顯示的元素、只有空白
- * 的文字略過。文字與不在 display.ts 分類表裡的元素（含未知元素、Vue 元件）是 inline；表裡的
- * 元素、br、doctype 是 block；找不到是 none
+ * 節點本身算哪一種內容：註解、script / style、預設不顯示的元素、只有空白的文字略過（skip）。
+ * 文字與不在 display.ts 分類表裡的元素（含未知元素、Vue 元件）是 inline；表裡的元素、br、doctype 是 block
  */
-function neighborOf(
-  siblings: readonly Node[],
-  from: number,
-  step: 1 | -1,
-): Neighbor {
-  for (let i = from + step; i >= 0 && i < siblings.length; i += step) {
-    const node = siblings[i] as Node;
-    if (node.kind === "comment" || node.kind === "raw") continue;
-    // 只有空白的文字不是內容（它自己的去留也由這裡決定），看它另一側
-    if (node.kind === "text") {
-      if (ASCII_SPACE_ONLY.test(node.value)) continue;
-      return "inline";
-    }
-    if (node.kind === "doctype") return "block";
-    if (isHidden(node.name)) continue;
-    return isBlockLevel(node.name) ? "block" : "inline";
+function contentKind(node: Node): Neighbor | "skip" {
+  if (node.kind === "comment" || node.kind === "raw") return "skip";
+  // 只有空白的文字不是內容（它自己的去留也由兩側決定），看它另一側
+  if (node.kind === "text") {
+    return ASCII_SPACE_ONLY.test(node.value) ? "skip" : "inline";
   }
-  return "none";
+  if (node.kind === "doctype") return "block";
+  if (isHidden(node.name)) return "skip";
+  return isBlockLevel(node.name) ? "block" : "inline";
+}
+
+/** 清單裡每個位置前面（prev）、後面（next）最近的、會顯示的兄弟節點；找不到是 none */
+type Neighbors = {
+  readonly prev: readonly Neighbor[];
+  readonly next: readonly Neighbor[];
+};
+
+/**
+ * 正向、反向各掃一次，算出每個位置兩側最近的內容。不能每個位置各自往外掃：只有空白的文字與
+ * 略過的節點交錯時（`a <!----> <!----> … b`）會變成平方時間（#105）
+ */
+function neighborsOf(siblings: readonly Node[]): Neighbors {
+  const kinds: Array<Neighbor | "skip"> = [];
+  const prev: Neighbor[] = [];
+  let nearest: Neighbor = "none";
+  for (const node of siblings) {
+    prev.push(nearest);
+    const kind = contentKind(node);
+    kinds.push(kind);
+    if (kind !== "skip") nearest = kind;
+  }
+  // 由後往前收，再反轉成和 siblings 同樣的順序
+  const next: Neighbor[] = [];
+  nearest = "none";
+  for (let i = kinds.length - 1; i >= 0; i--) {
+    next.push(nearest);
+    const kind = kinds[i] as Neighbor | "skip";
+    if (kind !== "skip") nearest = kind;
+  }
+  next.reverse();
+  return { prev, next };
 }
 
 /** 每行 trim（5.3.7 vue 路徑的 trimTextLines） */
@@ -214,6 +236,22 @@ export function normalizeWhitespace(
   type Edges = { readonly prev: boolean; readonly next: boolean };
   const NO_EDGES: Edges = { prev: false, next: false };
 
+  /**
+   * 最近用過的兄弟節點清單與它的 neighborsOf，第一次用到時才算。以陣列本身比對，換了清單就重算，
+   * 所以結果永遠正確（陣列不會被修改）。只記一個就夠快，前提是清單一次處理一個：convert() 不遞迴、
+   * 只把元素放進 pending，由 fillChildren 逐一處理。改成遞迴或交錯處理多個清單時會一直重算
+   * （又變回平方時間，#105），要改成每個清單算一次再傳進去
+   */
+  let cachedSiblings: readonly Node[] | undefined;
+  let cachedNeighbors: Neighbors = { prev: [], next: [] };
+  const neighbors = (siblings: readonly Node[]): Neighbors => {
+    if (siblings !== cachedSiblings) {
+      cachedSiblings = siblings;
+      cachedNeighbors = neighborsOf(siblings);
+    }
+    return cachedNeighbors;
+  };
+
   /** 清單裡第 i 個節點某一側最近的內容；清單裡沒有時看清單外面（edges） */
   const side = (
     siblings: readonly Node[],
@@ -221,7 +259,8 @@ export function normalizeWhitespace(
     step: 1 | -1,
     edges: Edges,
   ): Neighbor => {
-    const found = neighborOf(siblings, i, step);
+    const around = neighbors(siblings);
+    const found = (step < 0 ? around.prev : around.next)[i] as Neighbor;
     if (found !== "none") return found;
     return (step < 0 ? edges.prev : edges.next) ? "inline" : "none";
   };
