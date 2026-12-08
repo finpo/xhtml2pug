@@ -130,7 +130,11 @@ describe("RULE-036: 節點種類對應與內容保留（6.0：一律保留註解
   });
 
   it("RULE-036 [5.3.7] 非 production：註解、插值、未解碼的 entity、style 內容", () => {
-    expect(reference(html, VUE)).toBe(expected);
+    // 5.3.7 與 6.0 共用同一份 @vue/compiler-dom，它依載入時的 NODE_ENV 選 build。在子 process
+    // 明確用 development，用 NODE_ENV=production 跑整套測試時也測同一件事（#102）
+    expect(
+      referenceInChildProcess(html, VUE, { NODE_ENV: "development" }),
+    ).toBe(expected);
   });
 
   it("RULE-036 [5.3.7] 舊行為：NODE_ENV=production 時註解消失", () => {

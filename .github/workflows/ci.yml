@@ -41,3 +41,7 @@ jobs:
       - run: pnpm run build
       # 含套件測試：打包後用 ESM import、require(esm)、Vite 瀏覽器 build 各載入一次（RULE-038）
       - run: pnpm test
+      # 同一份測試在 NODE_ENV=production 下也要通過：@vue/compiler-dom 依 NODE_ENV 選 build（#102）
+      - run: pnpm test
+        env:
+          NODE_ENV: production
